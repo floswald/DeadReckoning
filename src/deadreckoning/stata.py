@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import functools
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -53,54 +56,144 @@ class StataInstall:
     on_path: bool               # True if found via PATH lookup
     hint_path: str | None       # dir found via known-path scan (not on PATH)
     advice: str | None          # human-readable fix when not usable
+    # binaries that exist but failed the license/run probe: (path, reason)
+    rejected: list[tuple[str, str]] = field(default_factory=list)
 
 
-def detect_stata() -> StataInstall:
+# Env var: explicit Stata binary to use (still probed). Lets an author pin a
+# flavor (MP/SE/BE) when several are installed.
+ENV_OVERRIDE = "DEADRECKONING_STATA"
+
+# Output that means Stata started but refused to do any work.
+_LICENSE_RE = re.compile(
+    r"license has expired|cannot find license|license file|no valid license"
+    r"|not licensed|invalid license",
+    re.IGNORECASE,
+)
+
+
+def _candidates() -> list[tuple[str, bool]]:
+    """Every Stata binary we can find, in preference order: (path, on_path).
+
+    Explicit override first, then every match on PATH (not just the first per
+    name — an old install earlier on PATH must not hide a newer one), then
+    known install locations.
     """
-    Three-state detection:
-      1. On PATH     → found=True, on_path=True
-      2. Installed but not on PATH → found=True, on_path=False, advice has the fix
-      3. Not found   → found=False, advice explains options
-    """
-    # State 1: check PATH candidates
-    for name in _CANDIDATES:
-        binary = shutil.which(name)
-        if binary:
-            flavor = _flavor_from_name(name)
-            version = _query_version(binary)
-            return StataInstall(
-                found=True, binary=binary, flavor=flavor,
-                version=version, on_path=True,
-                hint_path=None, advice=None,
-            )
-
-    # State 2: check known install locations
     import sys
+
+    found: list[tuple[str, bool]] = []
+    seen: set[str] = set()
+
+    def add(path: str, on_path: bool) -> None:
+        key = os.path.realpath(path)
+        if key not in seen:
+            seen.add(key)
+            found.append((path, on_path))
+
+    override = os.environ.get(ENV_OVERRIDE)
+    if override:
+        resolved = shutil.which(override) or (override if Path(override).exists() else None)
+        if resolved:
+            add(resolved, shutil.which(override) is not None)
+
+    for dir_str in os.environ.get("PATH", "").split(os.pathsep):
+        if not dir_str:
+            continue
+        for name in _CANDIDATES:
+            candidate = Path(dir_str) / name
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                add(str(candidate), True)
+
     platform = sys.platform
-    search_dirs = _KNOWN_PATHS.get(platform, []) + _KNOWN_PATHS.get("linux", [])
-    for dir_str in search_dirs:
+    for dir_str in _KNOWN_PATHS.get(platform, []) + _KNOWN_PATHS.get("linux", []):
         dir_path = Path(dir_str)
         if not dir_path.exists():
             continue
         for name in _CANDIDATES:
             candidate = dir_path / name
             if candidate.exists():
-                flavor = _flavor_from_name(name)
-                version = _query_version(str(candidate))
-                advice = _advice_not_on_path(str(dir_path), platform)
-                return StataInstall(
-                    found=True, binary=str(candidate), flavor=flavor,
-                    version=version, on_path=False,
-                    hint_path=str(dir_path), advice=advice,
-                )
+                add(str(candidate), False)
+    return found
 
-    # State 3: not found
+
+def _probe(binary: str) -> str | None:
+    """Run a trivial batch do-file. Return None if Stata works, else a reason.
+
+    Stata batch exits 0 even when the license is expired or missing, so exit
+    status alone proves nothing: require a log with no license complaint and no
+    r(N); error.
+    """
+    with tempfile.TemporaryDirectory(prefix="dr_stata_probe_") as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "probe.do").write_text("display 1\n")
+        try:
+            result = subprocess.run(
+                [binary, "-b", "do", "probe.do"],
+                cwd=tmp_path, capture_output=True, text=True, timeout=120,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"could not run: {exc}"
+        log = tmp_path / "probe.log"
+        log_text = log.read_text(errors="replace") if log.exists() else ""
+        combined = f"{result.stdout}\n{result.stderr}\n{log_text}"
+        m = _LICENSE_RE.search(combined)
+        if m:
+            line = next((ln.strip() for ln in combined.splitlines() if m.group(0).lower() in ln.lower()), m.group(0))
+            return f"license problem: {line}"
+        if not log.exists():
+            return "ran but wrote no log (Stata did not start)"
+        if _R_CODE_RE.search(log_text):
+            return "probe do-file failed"
+    return None
+
+
+@functools.lru_cache(maxsize=8)
+def _detect_cached(path_env: str, override: str) -> StataInstall:  # noqa: ARG001 - keys only
+    import sys
+
+    rejected: list[tuple[str, str]] = []
+    for binary, on_path in _candidates():
+        reason = _probe(binary)
+        if reason is not None:
+            rejected.append((binary, reason))
+            continue
+        name = Path(binary).name
+        hint = None if on_path else str(Path(binary).parent)
+        return StataInstall(
+            found=True, binary=binary, flavor=_flavor_from_name(name),
+            version=_query_version(binary), on_path=on_path,
+            hint_path=hint,
+            advice=None if on_path else _advice_not_on_path(hint, sys.platform),
+            rejected=rejected,
+        )
+
+    advice = _advice_not_found(sys.platform)
+    if rejected:
+        lines = "\n".join(f"  {b}: {r}" for b, r in rejected)
+        advice = (
+            "Stata binaries were found but none is usable:\n"
+            f"{lines}\n\n"
+            f"Renew/fix the license, or point {ENV_OVERRIDE} at a working binary."
+        )
     return StataInstall(
-        found=False, binary=None, flavor=None,
-        version=None, on_path=False,
-        hint_path=None,
-        advice=_advice_not_found(platform),
+        found=False, binary=None, flavor=None, version=None,
+        on_path=False, hint_path=None, advice=advice, rejected=rejected,
     )
+
+
+def detect_stata() -> StataInstall:
+    """
+    Find a *working* Stata (MP, SE, BE... whichever is licensed).
+
+    Candidates: $DEADRECKONING_STATA, every match on PATH, then known install
+    dirs. Each is probed with a trivial batch run; unlicensed/expired/broken
+    ones are skipped (recorded in `rejected`) and the next is tried.
+      found + on_path        → usable, on PATH
+      found + not on_path    → usable, advice has the PATH fix
+      not found              → advice lists why each candidate was rejected
+    Cached per (PATH, override); call `_detect_cached.cache_clear()` to reset.
+    """
+    return _detect_cached(os.environ.get("PATH", ""), os.environ.get(ENV_OVERRIDE, ""))
 
 
 def _flavor_from_name(name: str) -> str | None:
@@ -186,10 +279,17 @@ class StataRunResult:
     log_snippet: str | None  # lines around the r(N); error, for LLM diagnosis
     stdout: str
     stderr: str
+    license_error: str | None = None  # license complaint found in output/log
+    no_log: bool = False              # Stata never wrote a log: it did not start
 
     @property
     def success(self) -> bool:
-        return self.returncode == 0 and not self.log_has_error
+        return (
+            self.returncode == 0
+            and not self.log_has_error
+            and not self.license_error
+            and not self.no_log
+        )
 
 
 _R_CODE_RE = re.compile(r"^r\((\d+)\);", re.MULTILINE)
@@ -219,6 +319,7 @@ def run_stata(
     log_has_error = False
     error_code = None
     log_snippet = None
+    log_text = ""
     if log_path.exists():
         log_text = log_path.read_text(errors="replace")
         m = _R_CODE_RE.search(log_text)
@@ -230,6 +331,7 @@ def run_stata(
             start = max(0, err_line - 8)
             log_snippet = "\n".join(lines[start:err_line + 1])
 
+    lic = _LICENSE_RE.search(f"{result.stdout}\n{result.stderr}\n{log_text}")
     return StataRunResult(
         returncode=result.returncode,
         log_path=log_path,
@@ -238,6 +340,8 @@ def run_stata(
         log_snippet=log_snippet,
         stdout=result.stdout,
         stderr=result.stderr,
+        license_error=lic.group(0) if lic else None,
+        no_log=not log_path.exists(),
     )
 
 

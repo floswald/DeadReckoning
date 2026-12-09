@@ -454,6 +454,8 @@ def _cmd_detect_stata(args: argparse.Namespace) -> int:
         flavor = f" [{install.flavor}]" if install.flavor else ""
         ver    = f" v{install.version}"  if install.version else ""
         print(f"  {_OK} Stata{flavor}{ver}  {_green(install.binary)}  {_dim(loc)}")
+        for b, reason in install.rejected:
+            print(f"  {_WARN} skipped {b}: {reason}")
     else:
         print(f"  {_FAIL} Stata not found")
         if install.advice:
