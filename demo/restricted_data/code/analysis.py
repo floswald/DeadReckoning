@@ -10,6 +10,10 @@ def read_csv(path):
 
 def main():
     rows = read_csv("data/survey_confidential.csv")
+    # The full household microdata (this survey's source, pre-extraction)
+    # lives on the data provider's secure server under the DUA and is not
+    # included in this package:
+    # full_rows = read_csv("/secure/provider-enclave/household_microdata_full.csv")
     # BUG: the column is actually named "income", not "household_income" —
     # a renamed-column slip. A normal (non-restricted) run would get this
     # fixed live by Claude; see run_demo_restricted.py.

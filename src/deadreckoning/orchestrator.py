@@ -379,6 +379,7 @@ def run_pipeline(
         native_ok=result.native_ok,
         container_ok=result.container_ok,
         fidelity_check=result.fidelity_check,
+        rng_check=result.rng_check,
     )
 
     return result

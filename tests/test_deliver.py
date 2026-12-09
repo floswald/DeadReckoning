@@ -191,10 +191,125 @@ def test_readme_dataset_list_shows_feeds_exhibit(tmp_path):
     assert str(exhibit_path) in text or "out.tex" in text
 
 
+def test_readme_dataset_format_from_extension(tmp_path):
+    df = DataFile(path=Path("data/panel.dta"), exists_on_disk=True)
+    graph = DependencyGraph(project_root=tmp_path, data_files=[df])
+    text = generate_readme(graph, _r_env())
+    assert "Stata" in text
+
+
+def test_readme_dataset_vendor_hint_from_filename(tmp_path):
+    df = DataFile(path=Path("data/crsp_monthly.csv"), exists_on_disk=True)
+    graph = DependencyGraph(project_root=tmp_path, data_files=[df])
+    text = generate_readme(graph, _r_env())
+    assert "CRSP (per filename)" in text
+
+
+def test_readme_dataset_no_vendor_hint_stays_todo(tmp_path):
+    df = DataFile(path=Path("data/panel.csv"), exists_on_disk=True)
+    graph = DependencyGraph(project_root=tmp_path, data_files=[df])
+    text = generate_readme(graph, _r_env())
+    assert "[Source — TODO]" in text
+
+
+def test_readme_dataset_missing_file_flagged_not_provided(tmp_path):
+    df = DataFile(path=Path("data/missing.csv"), exists_on_disk=False)
+    graph = DependencyGraph(project_root=tmp_path, data_files=[df])
+    text = generate_readme(graph, _r_env())
+    assert "No — TODO: missing from package" in text
+
+
+def test_readme_external_data_vendor_hint(tmp_path):
+    df = DataFile(
+        path=Path("/secure/wrds/compustat_annual.csv"),
+        exists_on_disk=False,
+        is_external=True,
+        external_kind="absolute_path",
+    )
+    graph = DependencyGraph(project_root=tmp_path, data_files=[df])
+    text = generate_readme(graph, _r_env())
+    assert "likely source: WRDS" in text or "likely source: Compustat" in text
+
+
 def test_readme_rscript_command_for_r(tmp_path):
     graph = _simple_graph(tmp_path)
     text = generate_readme(graph, _r_env())
     assert "Rscript" in text
+
+
+def test_readme_restore_command_matches_language(tmp_path):
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env())
+    assert "renv::restore()" in text
+    assert "requirements.txt" not in text
+
+
+def test_readme_run_order_listed_for_multiple_scripts(tmp_path):
+    s1 = tmp_path / "code" / "a.R"
+    s2 = tmp_path / "code" / "b.R"
+    exhibit = tmp_path / "figures" / "fig1.pdf"
+    src = ScriptWritesExhibit(script=s2, write_call="ggsave", line=1, written_path=exhibit)
+    ex = Exhibit(tex_path=exhibit, exists_on_disk=True, source=src)
+    graph = DependencyGraph(project_root=tmp_path, exhibits=[ex], script_order=[s1, s2])
+    text = generate_readme(graph, _r_env())
+    assert "Run Order" in text
+    assert "1. `code/a.R`" in text
+    assert "2. `code/b.R`" in text
+
+
+def test_readme_no_run_order_for_single_script(tmp_path):
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env())
+    assert "Run Order" not in text
+
+
+def test_readme_rng_check_none_states_not_run(tmp_path):
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env())
+    assert "RNG-CHECK was not run" in text
+
+
+def test_readme_rng_check_clean(tmp_path):
+    from deadreckoning.rng_check import RngCheckResult
+
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env(), rng_check=RngCheckResult())
+    assert "no unseeded stochastic calls" in text
+
+
+def test_readme_rng_check_findings(tmp_path):
+    from deadreckoning.rng_check import RngCheckResult, RngFinding
+
+    graph = _simple_graph(tmp_path)
+    rng = RngCheckResult(findings=[
+        RngFinding(script=Path("code/sim.R"), line=3, call="rnorm(10)", language="R"),
+    ])
+    text = generate_readme(graph, _r_env(), rng_check=rng)
+    assert "1 unseeded stochastic" in text
+    assert "RNG-WARNINGS.md" in text
+
+
+def test_readme_clean_env_sentence_when_native_ok(tmp_path):
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env(), native_ok=True)
+    assert "verified by DeadReckoning in a clean copy" in text
+
+
+def test_readme_no_clean_env_sentence_when_native_not_ok(tmp_path):
+    graph = _simple_graph(tmp_path)
+    text = generate_readme(graph, _r_env(), native_ok=False)
+    assert "verified by DeadReckoning in a clean copy" not in text
+
+
+def test_readme_matlab_run_command_no_trailing_paren(tmp_path):
+    script = tmp_path / "code" / "run.m"
+    exhibit = tmp_path / "figures" / "fig1.pdf"
+    src = ScriptWritesExhibit(script=script, write_call="saveas", line=1, written_path=exhibit)
+    ex = Exhibit(tex_path=exhibit, exists_on_disk=True, source=src)
+    graph = DependencyGraph(project_root=tmp_path, exhibits=[ex], script_order=[script])
+    env = EnvSpec(language="MATLAB", language_version="R2023a", confidence=0.8)
+    text = generate_readme(graph, env)
+    assert "run('code/run.m')\"`" in text
 
 
 def test_readme_python_command_for_python(tmp_path):
@@ -250,23 +365,23 @@ def test_write_readme_creates_file(tmp_path):
     graph = _simple_graph(tmp_path)
     path = write_readme(tmp_path, graph, _r_env())
     assert path.exists()
-    assert path.name == "README.md"
+    assert path.name == "AGENT_README.md"
 
 
-def test_write_readme_skips_if_exists(tmp_path):
+def test_write_readme_never_touches_authors_readme(tmp_path):
     existing = tmp_path / "README.md"
     existing.write_text("# My existing README\n")
     graph = _simple_graph(tmp_path)
-    write_readme(tmp_path, graph, _r_env(), overwrite=False)
+    write_readme(tmp_path, graph, _r_env())
     assert existing.read_text() == "# My existing README\n"
 
 
-def test_write_readme_overwrites_when_flag_set(tmp_path):
-    existing = tmp_path / "README.md"
-    existing.write_text("# My existing README\n")
+def test_write_readme_always_regenerates_agent_readme(tmp_path):
+    agent_readme = tmp_path / "AGENT_README.md"
+    agent_readme.write_text("# stale agent readme\n")
     graph = _simple_graph(tmp_path)
-    write_readme(tmp_path, graph, _r_env(), overwrite=True)
-    assert "# My existing README" not in existing.read_text()
+    write_readme(tmp_path, graph, _r_env())
+    assert "# stale agent readme" not in agent_readme.read_text()
 
 
 # ---------------------------------------------------------------------------
@@ -456,9 +571,11 @@ def test_run_deliver_zip_when_flag_set(tmp_path):
     assert result.included_count > 0
 
 
-def test_run_deliver_skips_existing_readme(tmp_path):
+def test_run_deliver_never_touches_authors_readme(tmp_path):
     existing = tmp_path / "README.md"
     existing.write_text("# Author's own README\n")
     graph = _simple_graph(tmp_path)
-    run_deliver_step(tmp_path, graph, _r_env())
+    result = run_deliver_step(tmp_path, graph, _r_env())
     assert existing.read_text() == "# Author's own README\n"
+    assert result.readme_path.name == "AGENT_README.md"
+    assert result.readme_path.exists()

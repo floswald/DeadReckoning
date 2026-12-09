@@ -76,6 +76,7 @@ ask focused questions only about what it genuinely can't determine.
 | `containerit` (Nüst) | Introspects an R session → Dockerfile | R-only; needs a live clean session |
 | rocker + Posit PM | Dated CRAN snapshots | Only works *if* you already used it — most don't |
 | `dataeditors/stata` | BYO-license Stata image | A base image, not a tool that adapts to a messy project |
+| `reproai-prep` (Yang & Xu) | Claude Code/Codex plugin, 55-rule static linter for Stata/R/Python | Never executes the package, never compares output to the paper — pre-lints, doesn't reproduce |
 
 ::: {.fragment}
 Nothing here **reads a messy project, asks what it can't infer, and
@@ -455,9 +456,12 @@ and whether a mismatch should block delivery or just warn.
 :::
 
 ::: {.fragment}
-Does it scale past one exhibit? Demo 5 runs the same check on **six**
-real exhibits sharing one upstream input — only three are actually
-stale, and FIDELITY has to tell them apart, not flag all six.
+Does it scale past one exhibit, and past one drift shape? Demo 5 runs
+**this exact chain** again live — a downstream consumer never
+rerun — alongside a parallel fan-out across six real exhibits sharing
+one upstream input. Only four of the resulting seven are actually
+stale, for two unrelated reasons, and FIDELITY has to tell all of it
+apart in one pass.
 :::
 
 ## Demo 4 {#sec-demo4-run}
@@ -478,18 +482,32 @@ misbehave.
 :::
 
 ::: {.content-visible when-profile="cast"}
-Not recorded — this one's safe enough to always run live (no API key,
-no Docker, no license). See `demo/README.md §4` for the walkthrough if
-presenting from the cast-only deck.
+```{=html}
+<div id="cast-coauthor" style="max-width:100%"></div>
+<script src="offline-assets/casts/coauthor_drift.js"></script>
+<script src="offline-assets/asciinema-player/asciinema-player.min.js"></script>
+<script>AsciinemaPlayer.create(window.CAST_COAUTHOR_DRIFT_DATA_URL, document.getElementById('cast-coauthor'), {cols:100, rows:28});</script>
+```
 :::
 
-## Demo 5 — fan-out {#sec-demo5-run}
+## Demo 5 — fan-out *and* chain, together {#sec-demo5-run}
 
-Same mechanism as Demo 4, at scale: one real shared input
-(`data/raw/FRA_base.dta`), two real Stata scripts, six real exhibits —
-and only three of them are actually stale. DETECT through VALIDATE pass
-clean on all six; FIDELITY converges all three mismatches on the same
-suspect file without ever flagging the three that are fine.
+Both drift shapes from the deck, live, in one run. The parallel
+fan-out: one real shared input (`data/raw/FRA_base.dta`), two real
+Stata scripts, six real exhibits, three of them stale. Layered on top:
+Demo 4's chain, reenacted — a synthetic third script,
+`code/julia/combine_theta_summary.jl` (fabricated for this demo, see
+`demo/landuse_fanout/README.md`), reads one script's real output plus a
+coauthor-supplied weighting file that gets silently re-exported and
+never picked back up, producing a seventh exhibit that's stale for a
+third, unrelated reason.
+
+DETECT through VALIDATE pass clean on all seven. FIDELITY is what tells
+them apart: the three `figure1.do` exhibits implicate only
+`data/raw/FRA_base.dta`; the seventh implicates both
+`data/raw/FRA_base.dta` (a real but incidental upstream link) and
+`data/decade_weights.csv` (the actual cause) — without ever flagging the
+three `generatethetas.do` exhibits that are fine.
 
 ::: {.content-visible when-profile="live"}
 ::: {.callout-tip}
@@ -501,14 +519,96 @@ python3 run_demo_landuse_fanout.py
 ```
 
 No API key, no Docker needed — but needs a local Stata install (native
-RUN step), same as Demo 3.
+RUN step), same as Demo 3, plus a local Julia install (CSV.jl,
+DataFrames.jl) for `combine_theta_summary.jl`.
 :::
 :::
 
 ::: {.content-visible when-profile="cast"}
-Not recorded — needs a local Stata install to run live. See
-`demo/README.md §5` for the walkthrough if presenting from the
-cast-only deck.
+```{=html}
+<div id="cast-fanout" style="max-width:100%"></div>
+<script src="offline-assets/casts/fanout.js"></script>
+<script src="offline-assets/asciinema-player/asciinema-player.min.js"></script>
+<script>AsciinemaPlayer.create(window.CAST_FANOUT_DATA_URL, document.getElementById('cast-fanout'), {cols:100, rows:28});</script>
+```
+:::
+
+## Demo 6 — three static checks before anything runs {#sec-demo6-run}
+
+A 3-language package: Stata prep script, R simulation, an Rcpp file
+compiled on the fly. Three new static checks fire **before the native
+run even starts**, each catching an independent reproducibility gap:
+SORT-CHECK (an unstable Stata sort feeding a tie-sensitive operation),
+MIXED-LANGUAGE-CHECK (Rcpp with no declared build step), RNG-CHECK (an
+unseeded draw inside the compiled `.cpp`, now Rcpp-aware).
+
+DETECT through VALIDATE all pass clean — both exhibits land on disk,
+nothing crashes. FIDELITY still catches a real numeric drift (the
+unseeded RNG draw), but its own mtime-based localization points at two
+files that never actually changed — the real explanation was the
+static RNG-CHECK finding, already on disk in `RNG-WARNINGS.md` before
+this run even started. Neither check alone would have been enough.
+
+::: {.content-visible when-profile="live"}
+::: {.callout-tip}
+## 🎥 LIVE — no API key, no Docker
+
+```bash
+cd demo
+python3 run_demo_rcpp_rng.py
+```
+
+Needs a local R + Rcpp toolchain (compiler for the on-the-fly
+`sourceCpp()`) and Stata for `prep_survey.do`. No API key, no Docker.
+:::
+:::
+
+::: {.content-visible when-profile="cast"}
+```{=html}
+<div id="cast-rcpp" style="max-width:100%"></div>
+<script src="offline-assets/casts/rcpp_rng.js"></script>
+<script src="offline-assets/asciinema-player/asciinema-player.min.js"></script>
+<script>AsciinemaPlayer.create(window.CAST_RCPP_RNG_DATA_URL, document.getElementById('cast-rcpp'), {cols:100, rows:28});</script>
+```
+:::
+
+## Demo 7 — restricted data, #27/#28 {#sec-demo7-run}
+
+DETECT catches a filename lead (`survey_confidential.csv`) and — since
+#27 — does **not** abort: a real working copy is still made, and the
+pipeline runs all the way through RUN/VALIDATE. What changes is that
+every LLM call is refused unconditionally for the rest of the run.
+
+The one real bug (a renamed column) stays unfixed:
+`LLMDispatcher(restricted=True)` refuses before ever touching a
+client — proven on camera with a mock client that would raise an
+assertion if it were ever called, not just "no API key set." The fix a
+human needs was already sitting in `DATA-STRUCTURE-SUMMARY.md` —
+row counts and column names only, computed locally, zero cell values
+ever reported, written before any of this.
+
+::: {.content-visible when-profile="live"}
+::: {.callout-tip}
+## 🎥 LIVE — the other safe one
+
+```bash
+cd demo
+python3 run_demo_restricted.py
+```
+
+No API key, no Docker, no Stata/MATLAB license needed — and the demo's
+whole point is that even a poisoned client with an API key set would
+never be touched.
+:::
+:::
+
+::: {.content-visible when-profile="cast"}
+```{=html}
+<div id="cast-restricted" style="max-width:100%"></div>
+<script src="offline-assets/casts/restricted.js"></script>
+<script src="offline-assets/asciinema-player/asciinema-player.min.js"></script>
+<script>AsciinemaPlayer.create(window.CAST_RESTRICTED_DATA_URL, document.getElementById('cast-restricted'), {cols:100, rows:28});</script>
+```
 :::
 
 ---

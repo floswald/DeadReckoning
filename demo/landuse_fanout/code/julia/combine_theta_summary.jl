@@ -3,6 +3,9 @@
 # produce a single decade-weighted summary statistic — the chain-drift
 # stage added to this fixture alongside the real two-script fan-out. See
 # demo/landuse_fanout/README.md for how this stage was built and why.
+import Pkg
+Pkg.activate(joinpath(@__DIR__, "..", ".."); io=devnull)
+Pkg.instantiate(; io=devnull)
 using CSV, DataFrames, Statistics
 
 thetas = CSV.read("data/processed/FRA_model.csv", DataFrame)

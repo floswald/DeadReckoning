@@ -143,6 +143,7 @@ def act3_full_pipeline(
     from deadreckoning.capture import capture_env
     from deadreckoning.clean import run_clean_step
     from deadreckoning.confidentiality import check_restricted
+    from deadreckoning.deliver import run_deliver_step
     from deadreckoning.docker import run_docker_fix_loop
     from deadreckoning.fix_loop import append_fix_report, run_fix_loop, run_llm_fix_loop
     from deadreckoning.graph import build_graph
@@ -290,6 +291,20 @@ def act3_full_pipeline(
     if not terse:
         step("CLEAN", "BFS from exhibits back through scripts to flag files nothing reaches (orphans)")
     print(f"  {len(clean.orphans)} orphan(s){' — CLEANUP.md written' if needs_review else ''}")
+
+    # DELIVER
+    deliver = run_deliver_step(
+        working_copy, graph, env_spec,
+        clean=clean,
+        native_ok=native_run.success,
+        container_ok=False,
+    )
+    if not terse:
+        step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
+                        "README.md, if any, is never touched")
+    print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    if not terse:
+        show_file(deliver.readme_path, label="AGENT_README.md (generated)")
 
     if skip_docker:
         return

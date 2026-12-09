@@ -258,6 +258,20 @@ def main(terse: bool = False) -> None:
     banner("AGENT_REPORT.md — the audit trail")
     show_file(working_copy / "AGENT_REPORT.md", label="AGENT_REPORT.md (tail)")
 
+    # DELIVER
+    from deadreckoning.deliver import run_deliver_step
+    deliver = run_deliver_step(
+        working_copy, graph, env_spec,
+        native_ok=native_run.success,
+        container_ok=False,
+    )
+    if not terse:
+        step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
+                        "README.md, if any, is never touched")
+    print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    if not terse:
+        show_file(deliver.readme_path, label="AGENT_README.md (generated)")
+
     banner("What happened")
     print("  DETECT caught the filename lead and did NOT abort (#27) — a real working copy")
     print("  was made and the pipeline ran all the way through RUN/VALIDATE. The one real")

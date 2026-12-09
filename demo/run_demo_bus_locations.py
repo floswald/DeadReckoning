@@ -224,6 +224,21 @@ def main(terse: bool = False, skip_docker: bool = False) -> None:
         banner("Reproduced table (real numbers from real auction data)")
         print(table_path.read_text())
 
+    # DELIVER
+    from deadreckoning.deliver import run_deliver_step
+    deliver = run_deliver_step(
+        working_copy, graph, env_spec,
+        clean=clean,
+        native_ok=native_run.success,
+        container_ok=False,
+    )
+    if not terse:
+        step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
+                        "README.md, if any, is never touched")
+    print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    if not terse:
+        show_file(deliver.readme_path, label="AGENT_README.md (generated)")
+
     if skip_docker:
         return
 

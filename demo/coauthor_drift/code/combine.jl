@@ -1,5 +1,8 @@
 # Combines author 1's revenue panel with author 2's region weights to
 # produce Table 3's weighted-average-revenue statistic.
+import Pkg
+Pkg.activate(joinpath(@__DIR__, ".."); io=devnull)
+Pkg.instantiate(; io=devnull)
 using CSV, DataFrames
 
 panel = CSV.read("data/panel.csv", DataFrame)

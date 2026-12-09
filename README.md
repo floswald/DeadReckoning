@@ -6,21 +6,25 @@
 
 **What it's for:** you're an economics (or other empirical) researcher, your paper just got accepted, and the journal wants a replication package. You try to rerun everything and it doesn't work anymore — moved files, changed package versions, a figure nobody remembers how to regenerate. DeadReckoning reads your project, asks you the handful of things it genuinely can't figure out on its own, fixes what it can (including using an LLM to diagnose and repair a broken run), and hands you back a working replication package plus a Docker setup for submission.
 
-![](picture.png)
+![](img/picture.png)
 
 ---
 
 ## Installation
 
-Requires Python 3.11+ and `git`. Not yet on PyPI — install from source:
+Requires Python 3.11+, [`uv`](https://docs.astral.sh/uv/), and `git`. Not yet on PyPI — install from source:
 
 ```bash
 git clone https://github.com/floswald/DeadReckoning.git
 cd DeadReckoning
-pip install -e .
+uv sync --extra dev
 ```
 
-(A virtualenv or conda environment is recommended, but not required.)
+This creates a `.venv` and installs the package plus dev dependencies from `uv.lock`. Run the CLI with `uv run`:
+
+```bash
+uv run deadreckoning run /path/to/your/project
+```
 
 **Optional, depending on what your project needs:**
 
@@ -31,7 +35,7 @@ pip install -e .
 ## Quick start
 
 ```bash
-deadreckoning run /path/to/your/project
+uv run deadreckoning run /path/to/your/project
 ```
 
 This is the main command:
@@ -77,7 +81,7 @@ DETECT → GRAPH → CAPTURE → SCAN → RESOLVE → ASK → FIX → LLM-FIX �
 | **GENERATE** | Write the Dockerfile (skipped by default) | — | `Dockerfile`, `.dockerignore` |
 | **BUILD (docker)** | Build the image | — | — |
 | **VALIDATE (docker)** | Re-run and validate inside the container | — | — |
-| **DELIVER** | Write the final README + report + zip | — | `README`, `DELIVERY_REPORT.md`, `.zip` |
+| **DELIVER** | Write the final README + report + zip | — | `AGENT_README.md`, `DELIVERY_REPORT.md`, `.zip` |
 
 Each of these is explained in full below — exact mechanism, what it will and won't catch, and a worked example. If you just want to run the tool, the table above is enough; read on if you want to know precisely what each check is doing before you trust it.
 
@@ -236,9 +240,9 @@ Not a separate check — reuses the `produced_by` edges GRAPH already built. For
 
 Other commands, for a quicker look without running anything:
 ```bash
-deadreckoning check /path/to/your/project   # GRAPH + CAPTURE only — no execution
-deadreckoning graph /path/to/your/project   # dependency graph + gap report
-deadreckoning detect-stata                  # is Stata installed and on PATH?
+uv run deadreckoning check /path/to/your/project   # GRAPH + CAPTURE only — no execution
+uv run deadreckoning graph /path/to/your/project   # dependency graph + gap report
+uv run deadreckoning detect-stata                  # is Stata installed and on PATH?
 ```
 
 **Want to see it work before pointing it at your own paper?** [`demo/`](demo/) has six runnable, narrated walkthroughs — a rigged toy paper, two slices of real published packages, two cases where nothing crashes at all, and a 3-language Rcpp package with three static leads found before anything runs. The first three show every pipeline step live, including the LLM catching and fixing a real broken path; the fourth shows a run that passes DETECT through VALIDATE cleanly and is still wrong, and how FIDELITY catches it; the fifth scales that up to one shared input feeding six real exhibits, only three of which are actually stale, and shows FIDELITY telling them apart; the sixth shows SORT-CHECK, MIXED-LANGUAGE-CHECK, and RNG-CHECK each catching a different gap statically, and FIDELITY correctly flagging drift but misattributing its cause when the real cause is nondeterminism rather than a changed file. See [`demo/README.md`](demo/README.md).
@@ -380,7 +384,7 @@ Every step's exact mechanism is in the [Tool reference](#tool-reference) above �
 
 **Phase 4 — clean and containerize** (CLEAN, RNG-CHECK, MIXED-LANGUAGE-CHECK, SORT-CHECK, FIDELITY, GENERATE, BUILD, VALIDATE container): the three non-blocking static checks run right after CLEAN, before Docker — see their entries in the Tool reference for what each one matches. FIDELITY runs last of the four, after them — content-hash comparison against an author-supplied reference, only if `reference_exhibit_dirs` was given at intake; see its own entry in the Tool reference. GENERATE/BUILD write and build a `Dockerfile` and `.dockerignore`; there is no separate `run.sh` or `docker-compose.yml` file — the equivalent `docker run` invocation (volume mount, license bind-mount, platform flag) is built and executed in-process by `docker.py`, not materialized as a standalone script.
 
-**Phase 5 — deliver** (DELIVER): writes the final `README`, `DELIVERY_REPORT.md`, and a `.zip` of the working copy — see [§9](#9-output-files) for the exact file list.
+**Phase 5 — deliver** (DELIVER): writes the final `AGENT_README.md`, `DELIVERY_REPORT.md`, and a `.zip` of the working copy — see [§9](#9-output-files) for the exact file list.
 
 ---
 
@@ -408,7 +412,7 @@ Data is **never** copied into the Docker image. The generated Dockerfile has no 
 
 Before any `docker push`, `docker.py` prints an explicit warning naming the image tag about to be pushed.
 
-**When data cannot be shared**, journal practice recognizes a few fallbacks (access instructions, running on the author's own machine, data-provider certification, a synthetic substitute matching the real data's structure). None of these are automated today beyond one placeholder: `deliver.py` inserts a `TODO: describe access/download instructions` line in the generated README for any data file it can't resolve — the author has to fill in the actual instructions. Generating a synthetic dataset automatically does not exist anywhere in this codebase (`grep -r "synthetic" src/` returns nothing); it's a reasonable feature to want, tracked in [§11](#11-open-questions), not something this tool does.
+**When data cannot be shared**, journal practice recognizes a few fallbacks (access instructions, running on the author's own machine, data-provider certification, a synthetic substitute matching the real data's structure). None of these are automated today beyond one placeholder: `deliver.py` inserts a `TODO: describe access/download instructions` line in the generated `AGENT_README.md` for any data file it can't resolve — the author has to fill in the actual instructions. Generating a synthetic dataset automatically does not exist anywhere in this codebase (`grep -r "synthetic" src/` returns nothing); it's a reasonable feature to want, tracked in [§11](#11-open-questions), not something this tool does.
 
 ### 7.4 Data organization and external data dependencies
 
@@ -499,7 +503,7 @@ Pure automation gets adoption but leaves the researcher unable to explain or cha
 
 ### Replication package
 - The working copy itself, with RESOLVE's path rewrites already applied
-- `README` — AEA-style computational requirements section, including the master script and a table mapping every traced exhibit to the script that produces it (`deliver.py`'s "Output Scripts" table, built from the dependency graph)
+- `AGENT_README.md` — AEA-style computational requirements section, including the master script and a table mapping every traced exhibit to the script that produces it (`deliver.py`'s "Output Scripts" table, built from the dependency graph). Always generated, even if the author's own `README.md` exists — the two never collide.
 - `data/data-manifest.csv` — every data file RESOLVE found, its kind, and whether it resolved to a project-relative path (written by `resolve.py`, not `deliver.py`)
 - `AGENT_REPORT.md` — append-only log of path rewrites, fix-loop actions, and Docker fix-loop actions, started by `resolve.py` and appended to by `fix_loop.py` and `docker.py`
 - `DELIVERY_REPORT.md`, and a `.zip` of the working copy — both written by `deliver.py`

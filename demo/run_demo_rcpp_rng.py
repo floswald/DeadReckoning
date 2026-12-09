@@ -331,6 +331,22 @@ def main(terse: bool = False) -> None:
     print("  that's the case for running all these checks together, not just the ones")
     print("  that happen to fire when something crashes.")
 
+    # DELIVER
+    from deadreckoning.deliver import run_deliver_step
+    deliver = run_deliver_step(
+        working_copy, graph, env_spec,
+        clean=clean,
+        native_ok=all_ok,
+        container_ok=False,
+        rng_check=rng_result,
+    )
+    if not terse:
+        step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
+                        "README.md, if any, is never touched")
+    print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    if not terse:
+        show_file(deliver.readme_path, label="AGENT_README.md (generated)")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the Rcpp/RNG/sort demo.")
