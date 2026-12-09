@@ -202,6 +202,10 @@ def _run_stata(project_root: Path, master_script: str) -> RunResult:
         pass
     stata_result = run_stata(project_root, master_script, binary=install.binary)
     stderr = stata_result.stderr
+    if stata_result.license_error:
+        stderr += f"\nStata license problem ({stata_result.license_error}); see {stata_result.log_path}"
+    elif stata_result.no_log:
+        stderr += f"\nStata wrote no log {stata_result.log_path}: it did not start"
     if stata_result.log_has_error:
         stderr += f"\nStata error r({stata_result.error_code}) in log: {stata_result.log_path}"
         if stata_result.log_snippet:
