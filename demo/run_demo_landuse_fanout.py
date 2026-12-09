@@ -67,6 +67,8 @@ PROJECT = REPO_ROOT / "demo" / "landuse_fanout"
 PRIVATE = REPO_ROOT / "demo" / "landuse_fanout_private"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from demo_common import deliver_on_halt  # noqa: E402
 
 EXHIBITS = [
     Path("output/data/plots/figure1.pdf"),
@@ -192,6 +194,7 @@ def main(terse: bool = False) -> None:
     print(f"  {len(qa.questions)} question(s) raised; author input required: {needs_input}")
     if needs_input:
         print("  -> QUESTIONS.md written; pipeline would halt here for a real package")
+        deliver_on_halt(working_copy, graph, env_spec, "ASK needs author input", qa=qa)
         return
 
     # FIX (deterministic)
@@ -239,6 +242,7 @@ def main(terse: bool = False) -> None:
 
     if not all_ok:
         print("\nPipeline error: a native run failed unexpectedly")
+        deliver_on_halt(working_copy, graph, env_spec, "a native run failed unexpectedly", qa=qa)
         return
 
     # VALIDATE (native)
@@ -309,6 +313,8 @@ def main(terse: bool = False) -> None:
         step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
                         "README.md, if any, is never touched")
     print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    print(f"  AGENT_README.md:    {deliver.readme_path}")
+    print(f"  DELIVERY_REPORT.md: {deliver.report_path}")
     if not terse:
         show_file(deliver.readme_path, label="AGENT_README.md (generated)")
 

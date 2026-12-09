@@ -30,6 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PROJECT = REPO_ROOT / "demo" / "toy_paper"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from demo_common import deliver_on_halt  # noqa: E402
 
 
 _PAUSE = False  # set from --pause in main(); step() waits for Enter when True
@@ -230,6 +232,7 @@ def act3_full_pipeline(
     print(f"  {len(qa.questions)} question(s) raised; author input required: {needs_input}")
     if needs_input:
         print("  -> QUESTIONS.md written; pipeline would halt here for a real package")
+        deliver_on_halt(working_copy, graph, env_spec, "ASK needs author input", qa=qa)
         return
 
     # FIX (deterministic)
@@ -276,6 +279,7 @@ def act3_full_pipeline(
 
         if not native_run.success:
             print("\nPipeline error: native run failed even after LLM fix loop")
+            deliver_on_halt(working_copy, graph, env_spec, "native run failed even after LLM fix loop", qa=qa)
             return
 
     # VALIDATE (native)
@@ -303,6 +307,8 @@ def act3_full_pipeline(
         step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
                         "README.md, if any, is never touched")
     print(f"  wrote {deliver.readme_path.name}, {deliver.report_path.name}")
+    print(f"  AGENT_README.md:    {deliver.readme_path}")
+    print(f"  DELIVERY_REPORT.md: {deliver.report_path}")
     if not terse:
         show_file(deliver.readme_path, label="AGENT_README.md (generated)")
 
