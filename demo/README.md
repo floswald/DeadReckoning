@@ -22,7 +22,7 @@ Run everything through [uv](https://docs.astral.sh/uv/) from the repo root,
 so the demos use the project's locked environment:
 
 ```bash
-uv sync                                          # build .venv from uv.lock
+uv sync --extra dev                              # build .venv from uv.lock (+ pytest)
 uv run python demo/run_demo_landuse_fanout.py    # any demo below
 uv run deadreckoning detect-stata                # show which Stata will be used
 uv run pytest -q                                 # test suite
