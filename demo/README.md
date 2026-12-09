@@ -16,6 +16,26 @@ these live, so the audience isn't reading a wall of scrolled-past text.
 (`--terse` and `--pause` compose but are redundant together — terse mode
 skips most of the `step()` narration `--pause` would otherwise wait on.)
 
+## Setup
+
+Run everything through [uv](https://docs.astral.sh/uv/) from the repo root,
+so the demos use the project's locked environment:
+
+```bash
+uv sync                                          # build .venv from uv.lock
+uv run python demo/run_demo_landuse_fanout.py    # any demo below
+uv run deadreckoning detect-stata                # show which Stata will be used
+uv run pytest -q                                 # test suite
+```
+
+**Stata:** any flavor works — MP, SE or BE. The pipeline looks for a Stata
+binary (`$DEADRECKONING_STATA`, then everything on `PATH`, then the usual
+install dirs) and probes each with a trivial batch run. Binaries with an
+expired or missing license are skipped, and the first working one is used;
+`detect-stata` prints any it skipped and why. To force a particular install,
+set `DEADRECKONING_STATA=/path/to/stata-se`. The Docker path in demo 1 is
+separate: it runs inside the upstream Stata image.
+
 ## 1. Toy package — `run_demo.py`
 
 Fake paper (`toy_paper/`) with three rigged problems: the author claims
@@ -26,10 +46,10 @@ mentioned in the README; and the script has a typo'd input filename
 runtime failure — this is the one the LLM fix loop actually fixes.
 
 ```bash
-python3 demo/run_demo.py                     # interactive — you play the author, live
-python3 demo/run_demo.py --non-interactive   # scripted answers, straight through, no pauses (CI)
-python3 demo/run_demo.py --skip-docker       # acts 1-3 only, no Stata license needed
-python3 demo/run_demo.py --terse             # one line per step instead of full narration
+uv run python demo/run_demo.py                     # interactive — you play the author, live
+uv run python demo/run_demo.py --non-interactive   # scripted answers, straight through, no pauses (CI)
+uv run python demo/run_demo.py --skip-docker       # acts 1-3 only, no Stata license needed
+uv run python demo/run_demo.py --terse             # one line per step instead of full narration
 ```
 
 Act 1 is the real intake questionnaire (`deadreckoning.intake.questionnaire()`)
@@ -76,8 +96,8 @@ the underlying data file was renamed on disk (`tenders_edited.csv` ->
 README — a classic "which version is the real one" slip.
 
 ```bash
-python3 demo/run_demo_bus_locations.py           # full step-by-step narration
-python3 demo/run_demo_bus_locations.py --terse   # one line per step
+uv run python demo/run_demo_bus_locations.py           # full step-by-step narration
+uv run python demo/run_demo_bus_locations.py --terse   # one line per step
 ```
 
 Same narrated-step-by-step treatment as segment 1: each real pipeline
@@ -120,8 +140,8 @@ is a plain project-relative path, so SCAN/RESOLVE see nothing to flag or
 rewrite; the native run just 404s.
 
 ```bash
-python3 demo/run_demo_landuse.py           # full step-by-step narration
-python3 demo/run_demo_landuse.py --terse   # one line per step
+uv run python demo/run_demo_landuse.py           # full step-by-step narration
+uv run python demo/run_demo_landuse.py --terse   # one line per step
 ```
 
 Shows: DETECT returning a clean, not-restricted pass (CASD/not-shared
@@ -250,7 +270,7 @@ gap is compressed, and red fill marking where it silently went wrong:
 ![Coauthor drift timeline](coauthor_drift_timeline.svg)
 
 ```bash
-python3 demo/make_coauthor_drift_timeline.py   # regenerate after editing dates/labels
+uv run python demo/make_coauthor_drift_timeline.py   # regenerate after editing dates/labels
 ```
 
 `code/clean.R` (author 1) writes `data/panel.csv`. Author 2's
@@ -277,8 +297,8 @@ paper is `combine.jl`'s old output, already out of sync with the csv
 sitting on disk, well before anyone submits anything.
 
 ```bash
-python3 demo/run_demo_coauthor_drift.py           # full step-by-step narration
-python3 demo/run_demo_coauthor_drift.py --terse   # one line per step
+uv run python demo/run_demo_coauthor_drift.py           # full step-by-step narration
+uv run python demo/run_demo_coauthor_drift.py --terse   # one line per step
 ```
 
 Shows: DETECT, SCAN, RESOLVE, ASK, FIX, RUN, and VALIDATE all pass
@@ -343,8 +363,8 @@ Every script still exits 0, every exhibit still lands on disk — nothing
 crashes.
 
 ```bash
-python3 demo/run_demo_landuse_fanout.py           # full step-by-step narration
-python3 demo/run_demo_landuse_fanout.py --terse   # one line per step
+uv run python demo/run_demo_landuse_fanout.py           # full step-by-step narration
+uv run python demo/run_demo_landuse_fanout.py --terse   # one line per step
 ```
 
 Shows: DETECT, SCAN, RESOLVE, ASK, FIX, RUN, and VALIDATE all pass
@@ -379,8 +399,8 @@ compiled Rcpp routine, `src/shocks.cpp`, to simulate income shocks
 around it, producing Table 1 and Figure 1.
 
 ```bash
-python3 demo/run_demo_rcpp_rng.py           # full step-by-step narration
-python3 demo/run_demo_rcpp_rng.py --terse   # one line per step
+uv run python demo/run_demo_rcpp_rng.py           # full step-by-step narration
+uv run python demo/run_demo_rcpp_rng.py --terse   # one line per step
 ```
 
 Three gaps, each its own check, each its own `.md` file:
@@ -442,8 +462,8 @@ restricted or not — with LLM-FIX and ASK hints unconditionally off for
 the rest of the run.
 
 ```bash
-python3 demo/run_demo_restricted.py           # full step-by-step narration
-python3 demo/run_demo_restricted.py --terse   # one line per step
+uv run python demo/run_demo_restricted.py           # full step-by-step narration
+uv run python demo/run_demo_restricted.py --terse   # one line per step
 ```
 
 The script has a real, independent bug — it reads column
