@@ -66,7 +66,7 @@ PRIVATE = REPO_ROOT / "demo" / "coauthor_drift_private"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from demo_common import deliver_on_halt  # noqa: E402
+from demo_common import answer_as_author, deliver_on_halt  # noqa: E402
 
 # Timeline stamped explicitly via os.utime() below — mtimes do not survive
 # a fresh git clone/CI checkout, so this demo can't rely on whatever mtimes
@@ -197,13 +197,18 @@ def main(terse: bool = False) -> None:
     print(f"  {resolve.rewrite_count} path rewrite(s)")
 
     # ASK
-    qa, needs_input, graph, env_spec = run_ask_step(working_copy, graph, env_spec, scan)
+    _ask = lambda: run_ask_step(working_copy, graph, env_spec, scan)
+    qa, needs_input, graph, env_spec = _ask()
     if not terse:
         step("ASK", "surface gaps/contradictions that need the author, before spending compute")
     print(f"  {len(qa.questions)} question(s) raised; author input required: {needs_input}")
     if needs_input:
-        print("  -> QUESTIONS.md written; pipeline would halt here for a real package")
-        deliver_on_halt(working_copy, graph, env_spec, "ASK needs author input", qa=qa)
+        print("  -> QUESTIONS.md written; a real run waits here for the author")
+        qa, needs_input, graph, env_spec = answer_as_author(working_copy, qa, _ask)
+        print(f"  ASK re-run with the author's answers: {len(qa.questions)} question(s); author input required: {needs_input}")
+    if needs_input:
+        print("  -> still blocked after the author's answers; pipeline would halt here")
+        deliver_on_halt(working_copy, graph, env_spec, "ASK still needs author input", qa=qa)
         return
 
     # FIX (deterministic)
