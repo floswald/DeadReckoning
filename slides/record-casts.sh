@@ -53,37 +53,37 @@ mkdir -p "$OUT"
 
 record_toy() {
   echo ">>> Recording toy demo (act 1 is interactive — answer as the author, claim R-only; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo.py --skip-docker --pause" "$OUT/toy.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo.py --skip-docker --pause" "$OUT/toy.cast"
 }
 
 record_bus() {
   echo ">>> Recording bus_locations demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_bus_locations.py --pause" "$OUT/bus.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_bus_locations.py --pause" "$OUT/bus.cast"
 }
 
 record_landuse() {
   echo ">>> Recording landuse demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_landuse.py --pause" "$OUT/landuse.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_landuse.py --pause" "$OUT/landuse.cast"
 }
 
 record_coauthor_drift() {
   echo ">>> Recording coauthor_drift demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_coauthor_drift.py --pause" "$OUT/coauthor_drift.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_coauthor_drift.py --pause" "$OUT/coauthor_drift.cast"
 }
 
 record_fanout() {
   echo ">>> Recording landuse_fanout demo (needs local Stata + Julia; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_landuse_fanout.py --pause" "$OUT/fanout.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_landuse_fanout.py --pause" "$OUT/fanout.cast"
 }
 
 record_rcpp_rng() {
   echo ">>> Recording rcpp_rng demo (needs local R + Rcpp toolchain + Stata; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_rcpp_rng.py --pause" "$OUT/rcpp_rng.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_rcpp_rng.py --pause" "$OUT/rcpp_rng.cast"
 }
 
 record_restricted() {
   echo ">>> Recording restricted demo (no API key, no Docker, no Stata/MATLAB; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "python3 run_demo_restricted.py --pause" "$OUT/restricted.cast"
+  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_restricted.py --pause" "$OUT/restricted.cast"
 }
 
 case "${1:-}" in
@@ -104,7 +104,7 @@ cd ../slides
 for name in toy bus landuse coauthor_drift fanout rcpp_rng restricted; do
   cast="offline-assets/casts/$name.cast"
   if [ -f "$cast" ]; then
-    python3 make-cast-js.py "$cast" "CAST_$(echo "$name" | tr '[:lower:]' '[:upper:]')"
+    uv run python3 make-cast-js.py "$cast" "CAST_$(echo "$name" | tr '[:lower:]' '[:upper:]')"
   fi
 done
 
