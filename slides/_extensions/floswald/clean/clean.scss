@@ -131,6 +131,12 @@ $presentation-heading-color: $jet !default;
   // padding-bottom: 20px;
 }
 
+// Bump font size on specific code diagrams marked with this class
+// Usage in qmd: ```{.big-code-diagram}
+.reveal pre.big-code-diagram code {
+  font-size: 1.4em !important;
+}
+
 .reveal h2 {
   font-weight: $weight-strong;
   // font-weight: lighter;

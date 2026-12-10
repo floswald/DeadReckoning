@@ -1,6 +1,6 @@
 ---
 title: "DeadReckoning"
-subtitle: "An agent that rebuilds a broken replication package"
+subtitle: "Helping Authors rebuild their Replication Package"
 format: clean-revealjs
 author:
   - name: Florian Oswald
@@ -23,30 +23,31 @@ highlight-style: pygments
 
 <br>
 
-::: {.fragment}
-A replication package is the same problem. The paper is the known
-position. The code on disk is the drift.
+::: {.incremental}
+* Authors trying to build their replication package can feel like sailors lost at see. 
+* Their last known position: submitted (accepted) paper. 
+* Their code/data/computer have drifted off.
 :::
 
 ---
 
-## The moment this tool is for {#sec-moment}
+## When To Use This Tool {#sec-moment}
 
 ::: {.incremental}
-1. A paper takes years to write. Code accumulates across machines,
+1. A paper takes years to publish. Code accumulates across machines,
    collaborators, software updates.
 2. Nobody reruns everything from scratch on a regular basis — there is
-   always a more pressing deadline.
-3. The paper is **accepted.** The journal asks for a replication package.
+   always a more pressing deadline. [_show of hands_]
+3. The paper is finally **conditionally accepted.** The journal asks for a replication package.
 4. The author tries to rerun it. 🤔 It does not work anymore.
 :::
 
 ::: {.fragment}
 Moved files. Changed package versions. A figure nobody remembers how to
-regenerate. A table that doesn't trace to any script.
+regenerate. A table that doesn't build by a script. A simulation that took _too long_.
 :::
 
-## What actually went wrong {#sec-picture}
+## Dead Reckoning {#sec-picture}
 
 ![](img/picture.png){fig-align="center" height="520"}
 
@@ -65,27 +66,41 @@ The author knows the project better than anyone, but:
 
 ::: {.fragment}
 Tractable for a tool that can read all of those sources **at once** and
-ask focused questions only about what it genuinely can't determine.
+ask focused questions.
 :::
 
 ## Prior art {#sec-priorart}
 
-| Tool | What it does | Why it's not enough |
-|------|--------------|----------------------|
-| `repo2docker` (Binder) | Auto-detects config, builds image | Notebook-world assumptions; needs declared config; no fix loop |
-| `containerit` (Nüst) | Introspects an R session → Dockerfile | R-only; needs a live clean session |
-| rocker + Posit PM | Dated CRAN snapshots | Only works *if* you already used it — most don't |
-| `dataeditors/stata` | BYO-license Stata image | A base image, not a tool that adapts to a messy project |
-| `reproai-prep` (Yang & Xu) | Claude Code/Codex plugin, 55-rule static linter for Stata/R/Python | Never executes the package, never compares output to the paper — pre-lints, doesn't reproduce |
+::: {style="font-size: 80%"}
 
-::: {.fragment}
-Nothing here **reads a messy project, asks what it can't infer, and
-fixes what it can.**
+| Tool | What it does | Why not? |
+|------|--------------|----------------------|
+| `DoDo Review`  | You heard it here | Not author-facing |
+| [`reproai-prep`](https://github.com/reproai/reproai) (Yang & Xu) | 55-rule linter | Never executes the package |
+| [World Bank Repro Skill](https://worldbank.github.io/wb-reproducible-research-repository/resources.html) | AI-agent skill auditing against WB checklist, drafts README/master script | Not a clean-machine executor |
+| [SoDa Lab Replicator](https://github.com/sodalabsio/soda_replicator) | Starter template + checklist feeding an AI code-review step | Scaffolding for new projects, not recovery of existing ones |
+| [replication-package-guide](https://yhoriuchi.github.io/replication-package-guide/) (Horiuchi) | AI-assisted project management & replication guide | Guidance/templates, not an executing agent |
+| [`econ-paper-rep`](https://github.com/real-zengxr/econ-paper-rep) | Builds auditable R/Quarto replication projects from a paper + package | Author still assembles the package by hand |
+| [AI-Assisted Large-Scale Replication](https://yiqingxu.org/papers/2026_ai/AI_reproducibility.pdf) (Xu) | Pulls packages from Dataverse/GitHub/OSF, compares AI-regenerated coefficients to paper | Reviewer-side, large-scale — not author-facing repair |
+
 :::
 
----
+# Core Design Principles
 
-## Core design principle {#sec-principle}
+## Core design principle 1 {#sec-principle}
+
+<br>
+
+::: {.fragment}
+
+![](img/one-does-not-simply.jpg){fig-align="center" height="420"}
+
+
+:::
+
+
+
+## Core design principle 2 {#sec-principle-2}
 
 > "No lockfile" ≠ "the information is gone."
 
@@ -94,7 +109,7 @@ Most of what the author can't remember is **still on their disk.**
 :::
 
 ::: {.incremental}
-- Read the live environment first — `renv::snapshot()`, `pip freeze`,
+- Read the live environment — `renv::snapshot()`, `pip freeze`,
   `Pkg.status()`, `creturn list` — before asking anything.
 - No live environment? Use timestamps to find a *date*, which maps to a
   known software snapshot (Posit PM, Julia registry, conda channel).
@@ -103,19 +118,16 @@ Most of what the author can't remember is **still on their disk.**
 
 ::: {.fragment}
 **The primary output is a working replication package — not a Docker
-image.** Docker freezes the environment at the end, once it already runs.
+image.** Docker freezes the environment at the end, once it runs.
 :::
 
-## Before touching a single file {#sec-confidentiality-gate}
+## Before We Do Anything: ⚠️ Confidential? {#sec-confidentiality-gate}
 
-This agent is powered by an LLM running on remote servers. Code, paths,
-and summaries get sent over the internet. For most projects, fine. For
-restricted data — DUAs, IRB protocols, GDPR, NDAs — it may be **illegal**,
-regardless of what the agent does with it.
+* This agent has two LLM steps. Those run on remote servers.
+* Sending this via intenet may be **illegal** regardless of what the agent does with it.
 
 ::: {.callout-important}
-So before opening any file, before scanning any directory, before making
-the working copy, the agent asks one question:
+So before doing anything, agent asks:
 
 > "Does this project use data that is confidential, restricted, or
 > covered by a DUA, IRB protocol, or NDA?"
@@ -126,18 +138,11 @@ Yes → **restricted mode** for the rest of the session.
 :::
 
 ::: {.fragment}
-A filename like `census` or `psid` doesn't *prove* restricted data — plenty
-of legitimate public-use extracts are named that way. So if the author
-said no but the scan later turns up `restricted`, `nda`, `hipaa`,
-`census`, `psid`, a DUA document, etc., the agent doesn't silently flip
-the switch — it **asks again, specifically:**
+
 
 > "I found something that may indicate restricted data. Before I read
 > any data files, please confirm: is this covered by a DUA or IRB
 > protocol?"
-
-Only an explicit "yes" turns restricted mode on. No guess is trusted on
-its own.
 :::
 
 ## Restricted mode, concretely {#sec-restricted-mode visibility="uncounted"}
@@ -170,43 +175,43 @@ Data-structure summaries (`nrow`, `names`, `describe`) are generated by a
 
 ::: {.fragment}
 Everything else — package versions, dependency lists, platform details —
-is **reconstructed**, not asked.
+is **reconstructed**.
 :::
+
+# Pipeline
+
 
 ## The pipeline {#sec-pipeline}
 
-```
-DETECT → GRAPH → CAPTURE → SCAN → RESOLVE → ASK → FIX → LLM-FIX
-   → RUN (native) → VALIDATE (native) → CLEAN → GENERATE
-   → BUILD (docker) → VALIDATE (docker) → DELIVER
-```
+::: {style="font-size: 120%"}
 
-| Phase | Steps | What happens |
-|---|---|---|
-| **1. Understand** | DETECT, CAPTURE, SCAN, GRAPH | Read the project; trace every exhibit in `paper.tex` back to a script and a data file |
-| **2. Repair** | ASK, RESOLVE, FIX, LLM-FIX | Ask only what the disk couldn't answer; fix deterministically; hand a real failure to an LLM only when nothing else applies |
-| **3. Validate (native)** | RUN, VALIDATE | Delete all outputs, rerun from scratch, confirm every exhibit regenerates |
-| **4. Containerize** | CLEAN, GENERATE, BUILD, VALIDATE | Docker is the *last* step — only once the native run already passes |
-| **5. Deliver** | DELIVER | Package + README + `data-manifest.csv` + `AGENT_REPORT.md` |
-
-::: {.fragment}
-VALIDATE only checks an exhibit **exists.** Not that its content still
-matches what was published — that gap has a name, coming up: **FIDELITY.**
+DETECT → GRAPH → CAPTURE → SCAN →  
+ RESOLVE → ASK → FIX → LLM-FIX →   
+ RUN (native) → VALIDATE (native) →  
+ CLEAN → GENERATE → BUILD (docker) → VALIDATE (docker) →  
+ DELIVER
+   
 :::
 
-::: {.notes}
-Only one step in this entire pipeline calls a live LLM: LLM-FIX, and only
-when the native run has actually failed and no deterministic fix applies.
-Everything else — GRAPH, SCAN, RESOLVE, ASK — is regex and file I/O.
-:::
+## The pipeline
+
+| Steps | What happens |
+|---|---|
+| DETECT, CAPTURE, SCAN, GRAPH | Read the project; trace every exhibit in `paper.tex` back to a script and a data file |
+| ASK, RESOLVE, FIX, LLM-FIX | Ask only what the disk couldn't answer; fix deterministically; hand a real failure to an LLM only when nothing else applies |
+| RUN, VALIDATE | Delete all outputs, rerun from scratch, confirm every exhibit regenerates |
+| CLEAN, GENERATE, BUILD, VALIDATE | Docker is the *last* step — only once the native run already passes |
+| DELIVER | Package + README + `data-manifest.csv` + `AGENT_REPORT.md` |
+
 
 ## GRAPH: the backbone of the whole pipeline {#sec-graph visibility="uncounted"}
 
 The `.tex` source is the **only** authoritative list of what the paper
 actually uses.
 
-```
-paper.tex → exhibit file (fig3b.pdf, tab2.tex) → script → data → raw source
+```{.big-code-diagram code-line-numbers="false"}
+paper.tex → exhibit file (fig3b.pdf, tab2.tex) →
+script → data → raw source
 ```
 
 ::: {.incremental}
@@ -240,6 +245,8 @@ In each case: the native run fails for a real reason, and **Claude — a
 live API call — reads the actual stderr and proposes the fix.**
 :::
 
+# 7 Demos
+
 ## Demo 1 — Toy package {#sec-demo1-setup}
 
 ::: {.columns}
@@ -251,7 +258,8 @@ live API call — reads the actual stderr and proposes the fix.**
 - Typo'd filename: `survey_data.csv` instead of `survey.csv`
 :::
 ::: {.column width="45%"}
-```
+
+```{.big-code-diagram code-line-numbers="false"}
 toy_paper/
 ├── code/analysis.do
 ├── data/
@@ -264,11 +272,7 @@ toy_paper/
 :::
 :::
 
-::: {.fragment}
-Act 1 is the **real intake questionnaire** — answered live, at the
-keyboard, by whoever is presenting. You play the author. You claim
-R-only, same as the README.
-:::
+
 
 ## Demo 1 — toy package {#sec-demo1-run}
 
