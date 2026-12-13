@@ -40,36 +40,42 @@ uv run deadreckoning run /path/to/your/project
 
 This is the main command:
 
-1. Asks you a short intake questionnaire first — including, up front, whether any of your data is confidential or restricted (see [§4](SPECS.md#4-confidentiality-and-restricted-data) for why that's asked before anything else happens).
+1. Asks you a short intake questionnaire first — including, up front, whether any of your data is confidential or restricted. If it is, the run continues entirely locally with every LLM call switched off (see [§4](SPECS.md#4-confidentiality-and-restricted-data)).
 2. Makes a full copy of your project to work in — **your original files are never touched.**
 3. Reads your paper's `.tex` source, traces every figure/table back to the script and data that produce it, and flags anything that doesn't trace cleanly.
-4. Tries to actually run your code natively, fixes what it can (including handing a real failure to an LLM to diagnose, if `ANTHROPIC_API_KEY` is set), and reports what worked.
-5. Optionally builds and validates a Docker image on top, once the native run passes.
+4. Tries to actually run your code natively, fixes what it can (including handing a real failure to an LLM to diagnose, if `ANTHROPIC_API_KEY` is set — every proposed fix is shown to you for a y/n approval first, and nothing is sent to the LLM for restricted-data projects), and reports what worked.
+5. Optionally builds and validates a Docker image on top, once the native run passes. Projects that mix languages (e.g. R cleaning scripts + a Julia analysis) get one image carrying all of them.
+6. With Docker enabled, writes the delivery files (`AGENT_README.md`, `DELIVERY_REPORT.md`, a `.zip`).
 
 Useful flags:
 - `--skip-docker` / `--no-skip-docker` — Docker is skipped by default; enable it once your native run passes.
 - `--answers-file answers.json` — supply the intake questionnaire's answers non-interactively (for scripted/CI use).
 - `--skip-intake` — bypass the questionnaire entirely; relies only on filename-based restricted-data detection.
+- `--auto-approve-fixes` — apply every LLM-FIX proposal without the per-action y/n prompt (also the behavior when stdin is not a terminal).
+- `--restricted-override {yes,no}` — answer the "is this filename-flagged file really restricted?" re-ask non-interactively.
+- `--master-script SCRIPT`, `--stata-image IMAGE`, `--stata-license PATH` — override the detected entry script; supply a private Stata base image / license file for Docker.
 - `--stop-after STEP` — halt right after the named step (see pipeline steps below); useful for inspecting intermediate state one step at a time.
 - `--json` — machine-readable output.
 
 ### Pipeline steps
 
 ```
-DETECT → GRAPH → CAPTURE → SCAN → RESOLVE → ASK → FIX → LLM-FIX → RUN (native) → VALIDATE (native)
-  → CLEAN → RNG-CHECK → MIXED-LANGUAGE-CHECK → SORT-CHECK → FIDELITY → GENERATE → BUILD (docker) → VALIDATE (docker) → DELIVER
+INTAKE → DETECT → GRAPH (+ COMPILE-CHECK, DATA-EXHIBIT-MAP, DATA-PROFILE) → CAPTURE → SCAN → RESOLVE → ASK → FIX → LLM-FIX
+  → RUN (native) → VALIDATE (native) → CLEAN → RNG-CHECK → MIXED-LANGUAGE-CHECK → SORT-CHECK → FIDELITY
+  → GENERATE → BUILD (docker) → VALIDATE (docker) → DELIVER
 ```
 
 | Step | What it does | Blocking? | Output file |
 |------|--------------|-----------|--------------|
-| **DETECT** | Filename-only restricted-data check, before any file is opened | Yes — can abort before the working copy is even made | — |
+| **INTAKE** | Short questionnaire: restricted data? where's the paper, code, data, reference exhibits? | No (every answer but the first is optional) | — |
+| **DETECT** | Filename-only restricted-data check, before any file is opened | No — a hit switches the run into restricted mode (LLM off), it no longer aborts | — |
 | **GRAPH** | Parse `paper.tex` + scripts into exhibits / data files / gaps | Partially (some gap kinds feed a blocking ASK question) | — (feeds `DATA-EXHIBIT-MAP.md`, written separately) |
-| **CAPTURE** | Infer language / packages / confidence from lockfiles or a static scan | No | — |
+| **CAPTURE** | Infer every language / its packages / confidence from lockfiles or a static scan | No | — |
 | **SCAN** | Extract external paths, secrets, and package refs from every script | No | — |
 | **RESOLVE** | Rewrite external/absolute paths to project-relative ones | No | — |
-| **ASK** | Surface gaps that need the author | Yes, for 5 specific gap kinds (see below) | `QUESTIONS.md` |
+| **ASK** | Surface gaps that need the author (with an optional, labeled LLM hint on some questions) | Yes, for 5 specific gap kinds (see below) | `QUESTIONS.md` |
 | **FIX (deterministic)** | Apply the one fix it can make without an LLM | No | fix report in `AGENT_REPORT.md` |
-| **LLM-FIX** | Claude proposes a fix from a real stderr | No (only engages after a real failure) | `AGENT_REPORT.md` |
+| **LLM-FIX** | Claude proposes a fix from a real stderr; you approve each one | No (only engages after a real failure; never runs for restricted data) | `AGENT_REPORT.md` |
 | **RUN (native)** | Execute the master script | — | — |
 | **VALIDATE (native)** | Check every exhibit exists on disk | — | — |
 | **CLEAN** | Flag files unreachable from any exhibit | No | `CLEANUP.md` |
@@ -77,23 +83,31 @@ DETECT → GRAPH → CAPTURE → SCAN → RESOLVE → ASK → FIX → LLM-FIX �
 | **MIXED-LANGUAGE-CHECK** | Flag Rcpp/Cython/MEX with no declared build step | No | `MIXED-LANGUAGE-WARNINGS.md` |
 | **SORT-CHECK** | Flag a nondeterministic Stata sort feeding a tie-sensitive op | No | `SORT-WARNINGS.md` |
 | **FIDELITY** | Content-hash regenerated exhibits against author-supplied reference exhibits; localize a mismatch | No — but only runs at all if `reference_exhibit_dirs` was given at intake | `FIDELITY-REPORT.md` (written whenever it runs, clean pass or not) |
-| **COMPILE-CHECK** *(runs during GRAPH/ASK, not CLEAN)* | Standalone Fortran/C/C++ source with no build script | Yes | — (feeds a blocking ASK question) |
-| **GENERATE** | Write the Dockerfile (skipped by default) | — | `Dockerfile`, `.dockerignore` |
+| **COMPILE-CHECK** *(runs right after GRAPH)* | Standalone Fortran/C/C++ source with no build script | Yes | — (feeds a blocking ASK question) |
+| **DATA-EXHIBIT-MAP** *(right after GRAPH)* | Trace each exhibit back to its raw inputs | No | `DATA-EXHIBIT-MAP.md` |
+| **DATA-PROFILE** *(right after GRAPH; restricted data only)* | Local-only row counts + column names of data files, never cell values | No | `DATA-STRUCTURE-SUMMARY.md` |
+| **GENERATE** | Write the Dockerfile — one image with every R/Python/Julia language found (skipped by default) | — | `Dockerfile`, `.dockerignore` |
 | **BUILD (docker)** | Build the image | — | — |
 | **VALIDATE (docker)** | Re-run and validate inside the container | — | — |
-| **DELIVER** | Write the final README + report + zip | — | `AGENT_README.md`, `DELIVERY_REPORT.md`, `.zip` |
+| **DELIVER** | Write the final README + report + zip (currently runs only when Docker is enabled and converged) | — | `AGENT_README.md`, `DELIVERY_REPORT.md`, `.zip` |
 
 Each of these is explained in full below — exact mechanism, what it will and won't catch, and a worked example. If you just want to run the tool, the table above is enough; read on if you want to know precisely what each check is doing before you trust it.
 
-`--stop-after` currently accepts `detect`, `graph`, `capture`, `scan`, `resolve`, `ask`, `fix`, `llm-fix`, `run`, or `validate` — CLEAN onward aren't individually stoppable yet, since they only run when Docker isn't skipped.
+`--stop-after` currently accepts `detect`, `graph`, `capture`, `scan`, `resolve`, `ask`, `fix`, `llm-fix`, `run`, or `validate` — CLEAN onward aren't individually stoppable yet.
 
 ### Tool reference
+
+#### INTAKE — `intake.py`
+
+A fixed, ordered CLI questionnaire asked before anything else (the full list is in [SPECS §3](SPECS.md#3-minimum-requirements-what-the-author-must-provide)). The first question — is any of this data confidential, restricted, or under a DUA/IRB/NDA — is mandatory; every other answer is optional and falls back to auto-detection. Notable answers that later steps use: `reference_exhibit_dirs` (FIDELITY's reference — absolute, or relative to your project folder), `master_script`, `data_roots`, `last_run_date` (CAPTURE's snapshot date fallback). `--answers-file` supplies them from JSON; `--skip-intake` skips the questionnaire.
+
+- **Blocking:** no.
 
 #### DETECT — `confidentiality.py`
 
 The first thing that runs, before any file is opened or any copy made. Pure filename/stem matching — it never reads file contents. Two regex sets: a literal-substring list (`restricted`, `confidential`, `nda`, `hipaa`, `pii`, `microdata`, `census`, `irs`, `hmda`, `nlsy`, `psid`, `sipp`, `acs_pums`, …) and a contextual pattern for the word "admin" (`admin(?:istrative)?[_-]?(?:data|records?|microdata|panel)`) so a bare "admin" in a filename doesn't false-positive. Code/doc/output extensions (`.R`, `.py`, `.tex`, `.pdf`, …) are excluded from matching entirely — this is deliberately conservative to avoid false positives on things like a citation file.
 
-- **Blocking:** yes. A hit aborts before the working copy is made (or triggers a re-confirmation prompt).
+- **Blocking:** no — **restricted mode, not an abort.** A hit (or a "yes" at intake) marks the run restricted: the pipeline still copies the project and runs everything local (GRAPH, CAPTURE, SCAN, RESOLVE, RUN, VALIDATE, Docker), but LLM-FIX and ASK's hints are switched off unconditionally for the whole run, DATA-PROFILE writes `DATA-STRUCTURE-SUMMARY.md`, and `AGENT_REPORT.md` records that restricted mode was on. A filename hit is only a lead: unless you confirm at a re-ask that it is a false positive (`--restricted-override no`), the run stays restricted. `deadreckoning check`/`graph` still stop at an unconfirmed hit.
 - **Example:** `census_microdata_2019.dta` → flagged (`microdata` substring). `census_add_toutain.Rd` → not flagged (`.Rd` is an excluded extension), even though "census" appears in the name.
 
 #### GRAPH — `graph.py`
@@ -111,9 +125,10 @@ Data-file *reads* (`read.csv`, `use`/`import delimited`, `read_csv`, `CSV.read`,
 
 #### CAPTURE — `capture.py`
 
-A lockfile-priority cascade, not inference-first: `renv.lock` → `Manifest.toml`/`Project.toml` → `environment.yml` → `requirements.txt` → `pyproject.toml` → (no lockfile, `.do` files present) `capture_stata_env()`, which gets the version by running `stata --version` against whatever binary `detect_stata()` finds on `PATH`, and the package list by statically scanning `.do` files for `ssc install`/`net install` lines (no live query of installed ado-files) → extension-based guess as a last resort. Each source produces an `EnvSpec` with a `confidence` score — an explicit lockfile is high confidence, an extension-based guess is low.
+A lockfile-priority cascade, not inference-first: `renv.lock` → `Manifest.toml`/`Project.toml` → `environment.yml` → `requirements.txt` → `pyproject.toml` → (no lockfile, `.do` files present) `capture_stata_env()`, which gets the version by running `stata --version` against whatever binary `detect_stata()` finds on `PATH`, and the package list by statically scanning `.do` files for `ssc install`/`net install` lines (no live query of installed ado-files) → extension-based guess as a last resort. Every detector runs, not just the first match (`capture_all_envs()`): a project with `Manifest.toml` *and* `clean.R` reports Julia **and** R. The first match in the order above is the *primary* `EnvSpec`; the others hang off `EnvSpec.additional` (`EnvSpec.languages` lists them all), each with its own confidence and pin method. Julia's version is read from the Manifest's `julia_version`. Each source produces an `EnvSpec` with a `confidence` score — an explicit lockfile is high confidence, an extension-based guess is low.
 
 - **Blocking:** no. Low confidence (below 0.5) is what triggers ASK's "when did you last run this?" question.
+- **Example (mixed):** `demo/coauthor_drift` → `languages found: Julia, R` — Julia 0.95 from its `Manifest.toml`, R 0.40 inferred from file dates.
 - **Example:** a project with `renv.lock` → exact pinned R package versions, confidence high, no question asked. A Stata-only project with no lockfile standard to read → confidence 0.30 (the actual value the rcpp_rng demo prints) → ASK raises `env_last_run_date`.
 
 #### SCAN — `scan.py`
@@ -134,6 +149,8 @@ For every external path SCAN found, computes a project-relative target and does 
 
 A dict-driven map from `GapKind` to a question — no LLM anywhere in this step. Five gap kinds block the pipeline until answered: `exhibit_no_source_script`, `exhibit_missing_from_disk`, `exhibit_copied_but_no_source_script`, `input_missing_from_disk`, and `compiled_language_no_build_script`. Everything else (inline tables/statistics, the Stata/MATLAB license question, the low-confidence "when did you last run this" question) is surfaced but doesn't halt anything.
 
+Some questions (an exhibit GRAPH could not trace) can carry a short, clearly labeled **hint** from `llm_gap_hints.py`: at most 3 sentences naming a plausible producing file, with a stated confidence — a lead to confirm, never an answer, and it never changes the graph or any file. The hint is skipped when there is no `ANTHROPIC_API_KEY` and unconditionally for restricted-data runs.
+
 - **Blocking:** yes, for the five kinds above — writes `QUESTIONS.md` and sets `needs_author_input=True`.
 - **Example:** a Fortran file with no Makefile anywhere → `compiled_language_no_build_script` → blocks, asks for the exact compile command (expects a path/command-shaped answer, not free text).
 
@@ -146,9 +163,9 @@ Exactly **one** fix kind exists here: `script_writes_wrong_path` → `fix_write_
 
 #### LLM-FIX — `llm_dispatcher.py`
 
-The only step that calls a live LLM, and only when the deterministic dispatcher has converged with gaps still open, or a native run actually failed. Uses `claude-sonnet-4-6` by default, escalating to `claude-opus-4-8` after 2 stalled/repeated proposals, and gives up after 3 stalls total. Each call is scoped tightly: the open-gaps list, a flat file listing of the working copy (max 200 entries), the last 2000 characters of stderr, and the list of fixes already tried (so it doesn't repeat itself) — not the whole project. It can propose exactly one of four actions per call: `install_package`, `rewrite_path`, `fix_write_path`, `add_missing_script_output`; only the first tool call in its response is used, any others are discarded.
+The only step that calls a live LLM, and only when the deterministic dispatcher has converged with gaps still open, or a native run actually failed. Uses `claude-sonnet-4-6` by default, escalating to `claude-opus-4-8` after 2 stalled/repeated proposals, and the dispatcher stops proposing after 3 stalls total. **Every proposal is shown to you and applied only on `y`** (`n` stops the loop immediately; `--auto-approve-fixes`, or no terminal, approves automatically). There is **no iteration cap** on the native loop — you (or the stall limit, or a passing run) end it. The Docker loop is capped at 5 rounds. For restricted-data runs the dispatcher refuses before building any prompt, so this step never calls the API. Each call is scoped tightly: the open-gaps list, a flat file listing of the working copy (max 200 entries), the last 2000 characters of stderr, and the list of fixes already tried (so it doesn't repeat itself) — not the whole project. It can propose exactly one of four actions per call: `install_package`, `rewrite_path`, `fix_write_path`, `add_missing_script_output`; only the first tool call in its response is used, any others are discarded.
 
-- **Blocking:** no — only engages after a real failure, doesn't gate anything on its own.
+- **Blocking:** no — only engages after a real failure, doesn't gate anything on its own. Needs `ANTHROPIC_API_KEY`; without it, this step is a no-op.
 - **Example:** a Stata run fails with `file survey_data.csv not found`; the dispatcher sends that stderr plus a directory listing; the model notices `survey.csv` actually exists and proposes `rewrite_path(script, "survey_data.csv", "survey.csv")`.
 
 #### RUN (native) — `runner.py`
@@ -200,6 +217,8 @@ This exists because Stata's default `sort` breaks ties among equal key values wi
 
 Only runs at all if the author gave at least one directory in `reference_exhibit_dirs` at intake ([§3](SPECS.md#3-minimum-requirements-what-the-author-must-provide)) — the output files (figures/tables) as they stood when the paper was accepted. There is no other source: the compiled paper PDF is NOT usable as a reference by this mechanism (it would need page extraction and a visual/text diff, not a byte compare); if the author has nothing preserved separately from their working project, this step reports `attempted=False` and does nothing further — there is no reference to reconstruct one from.
 
+Relative paths are resolved against **your original project folder**, not the temporary working copy, so `output/` means the `output/` you wrote. A directory that turns out to hold the *regenerated* exhibit itself (e.g. the working copy's own `output/`) is ignored and reported as such — comparing a file with itself would otherwise show a reassuring but meaningless "0 mismatches".
+
 When directories are given: `fidelity_check.py` rebuilds the dependency graph fresh (not reusing an earlier one — the mtime evidence below needs current mtimes), then for every exhibit with a real producing script, searches every given directory (in author-given order) for a file matching the exhibit's **basename** — not full path, since the reference directory's layout has no reason to mirror the working copy's. If the same basename turns up in more than one given directory, that's recorded as a collision (the first directory's hit is still used for the comparison, but the collision is surfaced, not silently resolved) rather than risk a wrong match reporting false confidence.
 
 For each match, `check_exhibit_fidelity()` compares **SHA-256** hashes — `hashlib.sha256(bytes).hexdigest()`, not MD5. On a hash mismatch, it walks the dependency graph backward from the exhibit's producing script through every upstream `DataFile` via the `produced_by` chain and reports a suspect for each one:
@@ -226,17 +245,26 @@ This is the one check in this whole list that **blocks** — a standalone Fortra
 
 **GENERATE** writes a templated `Dockerfile`; for R, the base image is chosen by rule (geospatial packages present → `rocker/geospatial`, Stan packages → `rocker/stan`, 3+ tidyverse packages → `rocker/tidyverse`, else `rocker/r-ver`), tagged to the version/snapshot date CAPTURE found. System (apt) dependencies are mapped from the package list. `.dockerignore` excludes the secrets SCAN found plus all data directories. **BUILD**/**VALIDATE (docker)** are literal `subprocess.run(["docker", "build", ...])` / `["docker", "run", ...]` calls; failures are parsed for missing-package patterns and fed back into the Dockerfile — a Docker-specific echo of the native FIX loop.
 
-- **Example:** an R project using `sf` and `terra` gets `rocker/geospatial:<version>` instead of the generic `rocker/r-ver` image.
+**Mixed-language projects** get one image carrying every R/Python/Julia language CAPTURE found: the base is R's rocker image if R is present (else Python's, else Julia's), the other languages are layered on top (Julia from the official tarball, run through a wrapper so it loads its own bundled libraries; stdlibs and `*_jll` packages are never `Pkg.add`ed), and with no single master script the container runs every script in dependency order, each with its own interpreter (`Rscript code/clean.R && julia code/combine.jl`). Stata/MATLAB are proprietary and cannot be layered in; the Dockerfile notes that. The build/run fix loop is capped at 5 rounds, and restricted-data runs never call the LLM from it.
+
+- **Example:** an R project using `sf` and `terra` gets `rocker/geospatial:<version>` instead of the generic `rocker/r-ver` image. `demo/coauthor_drift` (R + Julia) gets one `rocker/r-ver` image with Julia added.
 
 #### DELIVER — `deliver.py`
 
-Renders the final `README` (AEA-style computational-requirements section, auto-filled from the exhibit→script table GRAPH built) and `DELIVERY_REPORT.md`, then zips the working copy with `zipfile`, excluding hidden/internal directories and DeadReckoning's own working files (`QUESTIONS.md`, `CLEANUP.md`, etc.). There is no runtime measurement anywhere in the pipeline — `runtime_estimate` is the author's own intake answer ("minutes"/"hours"/"days"), never a measured wall-clock value. `DELIVERY_REPORT.md`'s Pipeline Summary table includes a Fidelity row stating whether FIDELITY ran at all and, if so, how many exhibits matched.
+Renders the final `AGENT_README.md` (AEA-style computational-requirements section — every language CAPTURE found, with its own packages and snapshot date — auto-filled from the exhibit→script table GRAPH built) and `DELIVERY_REPORT.md`, then zips the working copy with `zipfile`, excluding hidden/internal directories and DeadReckoning's own working files (`QUESTIONS.md`, `CLEANUP.md`, etc.). There is no runtime measurement anywhere in the pipeline — `runtime_estimate` is the author's own intake answer ("minutes"/"hours"/"days"), never a measured wall-clock value. In `run_pipeline()` this step currently sits after the Docker step, so a default run (`--skip-docker`) stops before it; the demo scripts call it directly. `DELIVERY_REPORT.md`'s Pipeline Summary table includes a Fidelity row stating whether FIDELITY ran at all and, if so, how many exhibits matched.
 
 #### DATA-EXHIBIT-MAP.md — `provenance.py`
 
 Not a separate check — reuses the `produced_by` edges GRAPH already built. For each exhibit, walks backward through however many intermediate write/read hops stand between it and a raw (non-produced) input, rendering one traced chain per exhibit.
 
 - **Example:** `Table1.tex` ← `simulate.R` ← `survey_prepped.dta` ← `prep_survey.do` ← `survey_raw.csv` (raw, no producer) → rendered as one line in the data availability statement.
+
+#### DATA-PROFILE — `data_profile.py`
+
+Only runs for restricted-data projects. For every non-external data file GRAPH found, reads **only** the header and counts rows of `.csv`/`.tsv` files (streamed, no cell value is ever read into the output) and writes `DATA-STRUCTURE-SUMMARY.md` into the working copy — local only, never transmitted. Other formats (`.dta`, `.xlsx`, `.rds`, `.parquet`, …) are listed with a note that their structure is not introspectable without an extra dependency.
+
+- **Blocking:** no.
+- **Example:** `data/panel.csv` → `8 rows, columns: region_id, revenue`; `data/survey.dta` → listed, structure not introspected.
 
 Other commands, for a quicker look without running anything:
 ```bash
@@ -245,7 +273,7 @@ uv run deadreckoning graph /path/to/your/project   # dependency graph + gap repo
 uv run deadreckoning detect-stata                  # is Stata installed and on PATH?
 ```
 
-**Want to see it work before pointing it at your own paper?** [`demo/`](demo/) has six runnable, narrated walkthroughs — a rigged toy paper, two slices of real published packages, two cases where nothing crashes at all, and a 3-language Rcpp package with three static leads found before anything runs. The first three show every pipeline step live, including the LLM catching and fixing a real broken path; the fourth shows a run that passes DETECT through VALIDATE cleanly and is still wrong, and how FIDELITY catches it; the fifth scales that up to one shared input feeding six real exhibits, only three of which are actually stale, and shows FIDELITY telling them apart; the sixth shows SORT-CHECK, MIXED-LANGUAGE-CHECK, and RNG-CHECK each catching a different gap statically, and FIDELITY correctly flagging drift but misattributing its cause when the real cause is nondeterminism rather than a changed file. See [`demo/README.md`](demo/README.md).
+**Want to see it work before pointing it at your own paper?** [`demo/`](demo/) has seven runnable, narrated walkthroughs — a rigged toy paper, two slices of real published packages, two cases where nothing crashes at all (one of them R + Julia, ending in a two-language Docker build), a 3-language Rcpp package with three static leads found before anything runs, and a restricted-data run where the LLM stays off. The first three show every pipeline step live, including the LLM catching and fixing a real broken path; the fourth shows a run that passes DETECT through VALIDATE cleanly and is still wrong, and how FIDELITY catches it; the fifth scales that up to one shared input feeding six real exhibits, only three of which are actually stale, and shows FIDELITY telling them apart; the sixth shows SORT-CHECK, MIXED-LANGUAGE-CHECK, and RNG-CHECK each catching a different gap statically, and FIDELITY correctly flagging drift but misattributing its cause when the real cause is nondeterminism rather than a changed file; the seventh shows restricted mode — DATA-PROFILE, no LLM calls, the pipeline still running. See [`demo/README.md`](demo/README.md).
 
 ---
 
