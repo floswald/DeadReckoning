@@ -509,8 +509,11 @@ uv run python3 run_demo_coauthor_drift.py --pause
 At intake, when asked where the accepted-paper output files are, paste
 the path the demo prints just above (`demo/coauthor_drift_accepted/`).
 
-No API key, no Docker, no Stata license needed (R + Julia only). The
-most reliable live demo in the deck — good one to fall back to if 1–3
+No API key, no Stata license needed (R + Julia only). Ends with a
+Docker step: CAPTURE found *both* languages, so one image carries R and
+Julia and runs `clean.R` then `combine.jl`. **Prebuild the image before
+presenting** (run the demo once; first build downloads Julia + R), or
+pass `--skip-docker`. The most reliable live demo in the deck — good one to fall back to if 1–3
 misbehave.
 :::
 :::

@@ -29,8 +29,10 @@
 #                     Docker build/run — no license/image prerequisite here.
 #   landuse         - needs $ANTHROPIC_API_KEY + a local Stata install
 #                     (native RUN step actually drives Stata).
-#   coauthor_drift  - no API key, no Docker, no Stata license (R + Julia
-#                     only).
+#   coauthor_drift  - no API key, no Stata license (R + Julia only). Ends
+#                     with a Docker build/run of ONE image carrying both
+#                     languages: run the demo once first so the layers are
+#                     cached and the recording doesn't sit on a download.
 #   fanout          - no API key, no Docker, but needs a local Stata
 #                     install AND a local Julia install (CSV.jl,
 #                     DataFrames.jl) for combine_theta_summary.jl — see

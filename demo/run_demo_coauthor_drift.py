@@ -111,7 +111,15 @@ def run_intake(scripted: bool):
     return questionnaire()
 
 
-def main(terse: bool = False, scripted: bool = False) -> None:
+def _docker_available() -> bool:
+    import subprocess
+    try:
+        return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def main(terse: bool = False, scripted: bool = False, skip_docker: bool = False) -> None:
     import shutil
     import tempfile
 
@@ -337,6 +345,32 @@ def main(terse: bool = False, scripted: bool = False) -> None:
     print("  ask for most social scientists. This check exists for the world")
     print("  as it actually is: no git, no CI, just a shared Dropbox folder.")
 
+    # DOCKER — one image carrying BOTH languages (R for clean.R, Julia for
+    # combine.jl); CAPTURE found them both, so the container gets both.
+    container_ok = False
+    if not skip_docker and not _docker_available():
+        print("\n  (Docker not available — skipping the container step)")
+        skip_docker = True
+    if not skip_docker:
+        from deadreckoning.docker import run_docker_fix_loop
+        if not terse:
+            step("DOCKER (GENERATE + BUILD + RUN)",
+                 "one image with every language CAPTURE found, then run each script "
+                 "in dependency order with its own interpreter")
+        image_tag = f"deadreckoning-{PROJECT.name}:latest"
+        print(f"  languages in the image: {', '.join(env_spec.languages)}")
+        print(f"  image tag: {image_tag}  (first build downloads Julia + R — prebuild before presenting)")
+        docker_fix = run_docker_fix_loop(working_copy, graph, env_spec, image_tag=image_tag)
+        if docker_fix.final_build is not None:
+            if not terse:
+                print("\n  Dockerfile:\n" + "\n".join(
+                    f"    {l}" for l in docker_fix.final_build.dockerfile_text.splitlines()))
+            print(f"  build success: {docker_fix.final_build.success}")
+        print(f"  converged (build + run + validate): {docker_fix.converged}")
+        if docker_fix.error:
+            print(f"  error: {docker_fix.error[-300:]}")
+        container_ok = docker_fix.converged
+
     # DELIVER
     from deadreckoning.deliver import run_deliver_step
     deliver = run_deliver_step(
@@ -344,7 +378,7 @@ def main(terse: bool = False, scripted: bool = False) -> None:
         clean=clean,
         fidelity_check=check,
         native_ok=all_ok,
-        container_ok=False,
+        container_ok=container_ok,
     )
     if not terse:
         step("DELIVER", "write AGENT_README.md + DELIVERY_REPORT.md — the author's own "
@@ -364,6 +398,8 @@ if __name__ == "__main__":
                          help="Wait for Enter before each pipeline step — for presenting live")
     parser.add_argument("--non-interactive", action="store_true",
                          help="Answer the intake questionnaire with canned answers (CI, tests)")
+    parser.add_argument("--skip-docker", action="store_true",
+                         help="Stop after the native run (no container build)")
     args = parser.parse_args()
     _PAUSE = args.pause
-    main(terse=args.terse, scripted=args.non_interactive)
+    main(terse=args.terse, scripted=args.non_interactive, skip_docker=args.skip_docker)

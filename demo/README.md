@@ -158,6 +158,12 @@ Needs a local Stata install for the native RUN step.
 
 ## 4. Synthetic package — `run_demo_coauthor_drift.py`
 
+Also shows mixed-language handling: CAPTURE reports *both* R and Julia,
+and a final Docker step builds one image carrying both and runs
+`clean.R` then `combine.jl` in it. The first build downloads Julia + R —
+run the demo once before presenting so the layers are cached, or pass
+`--skip-docker`.
+
 Every demo above rigs a broken/renamed file path that *crashes* — exit
 code 1, a real stderr, something an LLM can reason about and fix. This
 one is the harder, quieter failure: nothing crashes. Two coauthors, no
