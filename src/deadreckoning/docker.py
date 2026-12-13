@@ -210,9 +210,30 @@ def _python_dockerfile(env_spec: EnvSpec) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Julia standard-library packages ship with Julia and cannot be Pkg.add'ed
+# (a Manifest.toml lists them alongside registered packages).
+_JULIA_STDLIBS = frozenset({
+    "ArgTools", "Artifacts", "Base64", "CRC32c", "Dates", "DelimitedFiles", "Distributed",
+    "Downloads", "FileWatching", "Future", "InteractiveUtils", "JuliaSyntaxHighlighting",
+    "LazyArtifacts", "LibCURL", "LibGit2", "Libdl", "LinearAlgebra", "Logging", "Markdown",
+    "Mmap", "NetworkOptions", "Pkg", "Printf", "Profile", "REPL", "Random", "SHA",
+    "Serialization", "SharedArrays", "Sockets", "SparseArrays", "Statistics", "StyledStrings",
+    "TOML", "Tar", "Test", "UUIDs", "Unicode",
+})
+
+
+def _julia_install_names(env_spec: EnvSpec) -> list[str]:
+    """Registered packages to Pkg.add: no stdlibs, no *_jll binary artifacts
+    (both come with Julia / get pulled in as dependencies)."""
+    return [
+        p.name for p in env_spec.packages
+        if p.name not in _JULIA_STDLIBS and not p.name.endswith("_jll")
+    ]
+
+
 def _julia_dockerfile(env_spec: EnvSpec) -> str:
     version = env_spec.language_version or _DEFAULT_JULIA_VERSION
-    pkg_names = [p.name for p in env_spec.packages]
+    pkg_names = _julia_install_names(env_spec)
 
     lines = [
         f"FROM {_JULIA_BASE.format(version=version)}",
@@ -266,9 +287,117 @@ def _stata_dockerfile(env_spec: EnvSpec) -> str:
     )
 
 
+_LAYERABLE = ("R", "PYTHON", "JULIA")  # open-source, installable in one image
+
+
+def _julia_tarball_install(version: str) -> list[str]:
+    """Install Julia into a non-Julia base image from the official tarball."""
+    parts = version.split(".")
+    major_minor = ".".join(parts[:2])
+    stem = f"julia-{version}" if len(parts) >= 3 else f"julia-{major_minor}-latest"
+    return [
+        "RUN set -eux; arch=$(uname -m); \\",
+        '    case "$arch" in x86_64) d=x64;; aarch64) d=aarch64;; esac; \\',
+        "    mkdir -p /opt/julia; \\",
+        f'    curl -fsSL "https://julialang-s3.julialang.org/bin/linux/$d/{major_minor}/{stem}-linux-$arch.tar.gz" '
+        "| tar -xz -C /opt/julia --strip-components=1; \\",
+        # Julia must load ITS bundled libs (e.g. libzstd 1.5.7), not the older
+        # system ones the Ubuntu base image carries: wrap, don't set a global
+        # LD_LIBRARY_PATH (that would leak into R).
+        "    printf '%s\\n' '#!/bin/sh' "
+        "'export LD_LIBRARY_PATH=\"/opt/julia/lib:/opt/julia/lib/julia${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"' "
+        "'exec /opt/julia/bin/julia \"$@\"' > /usr/local/bin/julia; \\",
+        "    chmod +x /usr/local/bin/julia",
+        "",
+    ]
+
+
+def _multi_dockerfile(specs: list[EnvSpec], unsupported: list[str]) -> str:
+    """
+    One image carrying every open-source language the project uses
+    (R / Python / Julia). Base image: R's rocker image if R is present
+    (Ubuntu, so apt can add the rest), else Python's, else Julia's. Every
+    other language is layered on top. Same install lines as the
+    single-language Dockerfiles, so the package patchers in the docker FIX
+    loop work unchanged. Never COPYs code or data.
+    """
+    by_lang = {sp.language.upper(): sp for sp in specs}
+    primary = specs[0]
+    r, py, jl = by_lang.get("R"), by_lang.get("PYTHON"), by_lang.get("JULIA")
+
+    lines: list[str] = []
+    for lang in unsupported:
+        lines.append(
+            f"# NOTE: {lang} is also used by this project but is proprietary and "
+            "cannot be layered into this image — see the manual steps for it."
+        )
+
+    if r:
+        r_version = r.language_version or _DEFAULT_R_VERSION
+        r_names = [p.name for p in r.packages]
+        base = _select_r_base_image(r_names, r_version)
+    elif py:
+        base = _PYTHON_BASE.format(version=py.language_version or _DEFAULT_PYTHON_VERSION)
+    else:
+        base = _JULIA_BASE.format(version=jl.language_version or _DEFAULT_JULIA_VERSION)
+    lines += [f"FROM {base}", ""]
+
+    apt: list[str] = []
+    if r:
+        apt += _system_deps_for_packages([p.name for p in r.packages], base)
+    if py and not base.startswith("python:"):
+        apt += ["python3", "python3-pip", "python-is-python3"]
+    if jl and not base.startswith("julia:"):
+        apt += ["curl", "ca-certificates"]
+    if apt:
+        lines += [
+            "RUN apt-get update && apt-get install -y \\",
+            f"    {' '.join(sorted(set(apt)))} \\",
+            "    && rm -rf /var/lib/apt/lists/*",
+            "",
+        ]
+
+    if r:
+        snapshot_url = (
+            r.snapshot_url
+            or f"https://packagemanager.posit.co/cran/{r.snapshot_date or 'latest'}"
+        )
+        r_vec = "c(" + ", ".join(f'"{p.name}"' for p in r.packages) + ")" if r.packages else "c()"
+        lines += [
+            "ENV RENV_PATHS_CACHE=/renv/cache",
+            "",
+            f'RUN Rscript -e \'install.packages({r_vec}, repos="{snapshot_url}", Ncpus=4)\'',
+            "",
+        ]
+    if py:
+        flag = "" if base.startswith("python:") else " --break-system-packages"
+        pins = " ".join(
+            f'"{p.name}=={p.version}"' if p.version else f'"{p.name}"' for p in py.packages
+        )
+        if pins:
+            lines += [f"RUN pip install --no-cache-dir{flag} {pins}", ""]
+    if jl:
+        if not base.startswith("julia:"):
+            lines += _julia_tarball_install(jl.language_version or _DEFAULT_JULIA_VERSION)
+        jl_names = _julia_install_names(jl)
+        if jl_names:
+            names = '", "'.join(jl_names)
+            lines += [f'RUN julia -e \'using Pkg; Pkg.add(["{names}"])\'', ""]
+
+    cmd = {"R": '["Rscript", "code/run.R"]', "PYTHON": '["python", "code/analysis.py"]',
+           "JULIA": '["julia", "code/analysis.jl"]'}[primary.language.upper()]
+    lines += ["WORKDIR /project", f"CMD {cmd}"]
+    return "\n".join(lines) + "\n"
+
+
 def generate_dockerfile(env_spec: EnvSpec) -> str:
-    """Return Dockerfile text for env_spec. Never COPYs code or data."""
+    """Return Dockerfile text for env_spec (every language in it). Never COPYs code or data."""
     lang = env_spec.language.upper()
+    if env_spec.additional and lang in _LAYERABLE:
+        specs = [env_spec] + [e for e in env_spec.additional if e.language.upper() in _LAYERABLE]
+        unsupported = [e.language for e in env_spec.additional if e.language.upper() not in _LAYERABLE]
+        if len(specs) > 1 or unsupported:
+            return _multi_dockerfile(specs, unsupported)
     if lang == "R":
         return _r_dockerfile(env_spec)
     if lang == "PYTHON":
@@ -417,7 +546,18 @@ def run_in_container(
     to /usr/local/stata/stata.lic. Never baked into the image (see
     _stata_dockerfile). Ignored for non-Stata languages.
     """
-    cmd = _build_run_command(image_tag, project_root, master_script, env_spec, platform, stata_license)
+    scripts = None
+    if master_script is None and env_spec is not None and env_spec.additional:
+        # Mixed-language project, no single entry point: run every script in
+        # dependency order, each with its own interpreter.
+        scripts = [
+            str(sc.relative_to(project_root)) if sc.is_absolute() else str(sc)
+            for sc in graph.script_order
+        ] or None
+    cmd = _build_run_command(
+        image_tag, project_root, master_script, env_spec, platform, stata_license,
+        scripts=scripts,
+    )
     result = subprocess.run(cmd, capture_output=True, text=True)
     run_result = RunResult(
         returncode=result.returncode,
@@ -439,12 +579,15 @@ def _build_run_command(
     env_spec: Optional[EnvSpec],
     platform: Optional[str],
     stata_license: Optional[Path] = None,
+    scripts: Optional[list[str]] = None,
 ) -> list[str]:
     lang = (env_spec.language.upper() if env_spec else "R")
-    if master_script is None:
-        master_script = _default_master_script(lang, project_root)
-
-    shell_cmd = _shell_command(lang, master_script)
+    if scripts:
+        shell_cmd = " && ".join(_shell_command_for_script(sc) for sc in scripts)
+    else:
+        if master_script is None:
+            master_script = _default_master_script(lang, project_root)
+        shell_cmd = _shell_command(lang, master_script)
     cmd = ["docker", "run", "--rm"]
     if platform:
         cmd.append(f"--platform={platform}")
@@ -473,6 +616,15 @@ def _default_master_script(language: str, project_root: Path) -> str:
         if (project_root / candidate).exists():
             return candidate
     return "code/run.R"
+
+
+_EXT_LANGUAGE = {".r": "R", ".py": "PYTHON", ".jl": "JULIA", ".do": "STATA", ".m": "MATLAB"}
+
+
+def _shell_command_for_script(script: str) -> str:
+    """Interpreter chosen by file extension (mixed-language projects)."""
+    lang = _EXT_LANGUAGE.get(Path(script).suffix.lower(), "R")
+    return _shell_command(lang, script)
 
 
 def _shell_command(language: str, master_script: str) -> str:
@@ -655,15 +807,23 @@ def run_docker_fix_loop(
         result.final_build = build
 
         if not build.success:
-            pkg = _parse_missing_package(language, build.stderr)
-            if pkg:
-                new_df = _add_package_to_dockerfile(language, dockerfile_text, pkg)
+            fixed = False
+            for fix_lang in env_spec.languages:
+                pkg = _parse_missing_package(fix_lang, build.stderr)
+                if not pkg:
+                    continue
+                new_df = _add_package_to_dockerfile(fix_lang, dockerfile_text, pkg)
                 if new_df == dockerfile_text:
                     result.error = f"Cannot fix: package '{pkg}' already in Dockerfile"
                     break
-                result.dockerfile_fixes.append(f"add_{language.lower()}_package:{pkg}")
+                result.dockerfile_fixes.append(f"add_{fix_lang.lower()}_package:{pkg}")
                 dockerfile_text = new_df
+                fixed = True
+                break
+            if fixed:
                 continue
+            if result.error:
+                break
             result.error = f"Build failed (no auto-fix): {build.stderr[:400]}"
             break
 

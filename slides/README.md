@@ -62,7 +62,7 @@ from your own shell, not a sandboxed tool shell:
 ! bash record-casts.sh toy             # needs $ANTHROPIC_API_KEY, --skip-docker
 ! bash record-casts.sh bus             # needs $ANTHROPIC_API_KEY
 ! bash record-casts.sh landuse         # needs $ANTHROPIC_API_KEY + local Stata
-! bash record-casts.sh coauthor_drift  # no API key, no Docker, no Stata
+! bash record-casts.sh coauthor_drift  # no API key, no Stata; runs a Docker step (prebuild once)
 ! bash record-casts.sh fanout          # needs local Stata + Julia
 # or all five back to back:
 ! bash record-casts.sh all

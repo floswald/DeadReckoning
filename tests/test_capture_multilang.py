@@ -43,3 +43,8 @@ def test_stata_r_python_together(tmp_path):
 
 def test_empty_project_unknown(tmp_path):
     assert capture_env(tmp_path).language == "unknown"
+
+
+def test_manifest_julia_version_captured(tmp_path):
+    (tmp_path / "Manifest.toml").write_text('julia_version = "1.13.4"\nmanifest_format = "2.1"\n')
+    assert capture_env(tmp_path).language_version == "1.13.4"
