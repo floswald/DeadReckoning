@@ -219,14 +219,17 @@ def generate_readme(
     ver = env_spec.language_version or "[version — TODO]"
     lines.append("\n")
 
-    if env_spec.snapshot_date:
+    for spec in [env_spec, *env_spec.additional]:
+        if not spec.snapshot_date:
+            continue
         restore_cmd = {
             "r": "`renv::restore()`",
             "python": "`pip install -r requirements.txt`",
             "julia": "`using Pkg; Pkg.instantiate()`",
-        }.get(lang.lower())
+        }.get(spec.language.lower())
         restore_clause = f" Restore via {restore_cmd}." if restore_cmd else ""
-        p(f"Package versions correspond to {_iso_to_human(env_spec.snapshot_date)}.{restore_clause}")
+        prefix = f"{spec.language} package" if env_spec.additional else "Package"
+        p(f"{prefix} versions correspond to {_iso_to_human(spec.snapshot_date)}.{restore_clause}")
 
     h(3, "Memory and Runtime Requirements")
     p("**Approximate time:** TODO (e.g. '30 minutes on a laptop')")
