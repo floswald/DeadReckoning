@@ -305,3 +305,16 @@ def test_intake_master_script_used_when_arg_not_given(tmp_path: Path) -> None:
     assert result.native_run.success, (
         f"expected intake.master_script to be used; stderr={result.native_run.stderr!r}"
     )
+
+
+@pytest.mark.local
+def test_deliver_runs_when_docker_skipped() -> None:
+    """A default run (Docker skipped) must still write the delivery files."""
+    fixture = Path(__file__).parent / "fixtures" / "runnable_python_minimal"
+    if not fixture.exists():
+        pytest.skip("python fixture missing")
+    result = run_pipeline(fixture, master_script="code/run.py", skip_docker=True)
+    assert result.error is None, result.error
+    assert result.deliver is not None
+    assert (result.working_copy / "AGENT_README.md").exists()
+    assert (result.working_copy / "DELIVERY_REPORT.md").exists()

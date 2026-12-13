@@ -664,7 +664,7 @@ Needs a local R + Rcpp toolchain (compiler for the on-the-fly
 
 ::: {.content-visible when-profile="cast"}
 ```{=html}
-<div id="cast-rcpp" style="max-width:90%"></div>
+<div id="cast-rcpp" style="max-width:85%"></div>
 <script src="offline-assets/casts/rcpp_rng.js"></script>
 <script src="offline-assets/asciinema-player/asciinema-player.min.js"></script>
 <script>AsciinemaPlayer.create(window.CAST_RCPP_RNG_DATA_URL, document.getElementById('cast-rcpp'), {cols:100, rows:28});</script>
