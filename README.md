@@ -45,7 +45,7 @@ This is the main command:
 3. Reads your paper's `.tex` source, traces every figure/table back to the script and data that produce it, and flags anything that doesn't trace cleanly.
 4. Tries to actually run your code natively, fixes what it can (including handing a real failure to an LLM to diagnose, if `ANTHROPIC_API_KEY` is set — every proposed fix is shown to you for a y/n approval first, and nothing is sent to the LLM for restricted-data projects), and reports what worked.
 5. Optionally builds and validates a Docker image on top, once the native run passes. Projects that mix languages (e.g. R cleaning scripts + a Julia analysis) get one image carrying all of them.
-6. With Docker enabled, writes the delivery files (`AGENT_README.md`, `DELIVERY_REPORT.md`, a `.zip`).
+6. Writes the delivery files (`AGENT_README.md`, `DELIVERY_REPORT.md`, a `.zip`), with or without Docker.
 
 Useful flags:
 - `--skip-docker` / `--no-skip-docker` — Docker is skipped by default; enable it once your native run passes.
@@ -89,7 +89,7 @@ INTAKE → DETECT → GRAPH (+ COMPILE-CHECK, DATA-EXHIBIT-MAP, DATA-PROFILE) �
 | **GENERATE** | Write the Dockerfile — one image with every R/Python/Julia language found (skipped by default) | — | `Dockerfile`, `.dockerignore` |
 | **BUILD (docker)** | Build the image | — | — |
 | **VALIDATE (docker)** | Re-run and validate inside the container | — | — |
-| **DELIVER** | Write the final README + report + zip (currently runs only when Docker is enabled and converged) | — | `AGENT_README.md`, `DELIVERY_REPORT.md`, `.zip` |
+| **DELIVER** | Write the final README + report + zip (runs whether or not Docker was used) | — | `AGENT_README.md`, `DELIVERY_REPORT.md`, `.zip` |
 
 Each of these is explained in full below — exact mechanism, what it will and won't catch, and a worked example. If you just want to run the tool, the table above is enough; read on if you want to know precisely what each check is doing before you trust it.
 
@@ -251,7 +251,7 @@ This is the one check in this whole list that **blocks** — a standalone Fortra
 
 #### DELIVER — `deliver.py`
 
-Renders the final `AGENT_README.md` (AEA-style computational-requirements section — every language CAPTURE found, with its own packages and snapshot date — auto-filled from the exhibit→script table GRAPH built) and `DELIVERY_REPORT.md`, then zips the working copy with `zipfile`, excluding hidden/internal directories and DeadReckoning's own working files (`QUESTIONS.md`, `CLEANUP.md`, etc.). There is no runtime measurement anywhere in the pipeline — `runtime_estimate` is the author's own intake answer ("minutes"/"hours"/"days"), never a measured wall-clock value. In `run_pipeline()` this step currently sits after the Docker step, so a default run (`--skip-docker`) stops before it; the demo scripts call it directly. `DELIVERY_REPORT.md`'s Pipeline Summary table includes a Fidelity row stating whether FIDELITY ran at all and, if so, how many exhibits matched.
+Renders the final `AGENT_README.md` (AEA-style computational-requirements section — every language CAPTURE found, with its own packages and snapshot date — auto-filled from the exhibit→script table GRAPH built) and `DELIVERY_REPORT.md`, then zips the working copy with `zipfile`, excluding hidden/internal directories and DeadReckoning's own working files (`QUESTIONS.md`, `CLEANUP.md`, etc.). There is no runtime measurement anywhere in the pipeline — `runtime_estimate` is the author's own intake answer ("minutes"/"hours"/"days"), never a measured wall-clock value. `DELIVERY_REPORT.md`'s Pipeline Summary table includes a Fidelity row stating whether FIDELITY ran at all and, if so, how many exhibits matched.
 
 #### DATA-EXHIBIT-MAP.md — `provenance.py`
 

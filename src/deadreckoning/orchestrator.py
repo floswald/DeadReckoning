@@ -345,7 +345,25 @@ def run_pipeline(
     # FIDELITY-REPORT.md (non-blocking). See README §11.
     result.fidelity_check = run_fidelity_check_step(working_copy, result.intake, project_root=project_root)
 
+    def _deliver() -> None:
+        # DELIVER: AGENT_README.md + DELIVERY_REPORT.md + zip. Runs whether or
+        # not Docker was used — container_ok simply reads False when it wasn't
+        # (or didn't converge), and the report says so.
+        result.deliver = run_deliver_step(
+            working_copy,
+            result.graph,
+            result.env_spec,
+            qa=result.ask,
+            clean=result.clean,
+            resolve=result.resolve,
+            native_ok=result.native_ok,
+            container_ok=result.container_ok,
+            fidelity_check=result.fidelity_check,
+            rng_check=result.rng_check,
+        )
+
     if skip_docker:
+        _deliver()
         return result
 
     # Step 6+7+8: Docker — build + run with auto-fix loop
@@ -366,20 +384,9 @@ def run_pipeline(
         result.container_validation = result.docker_fix.final_run
     if not result.docker_fix.converged:
         result.error = result.docker_fix.error
+        _deliver()
         return result
 
-    # DELIVER: write README.md template + DELIVERY_REPORT.md
-    result.deliver = run_deliver_step(
-        working_copy,
-        result.graph,
-        result.env_spec,
-        qa=result.ask,
-        clean=result.clean,
-        resolve=result.resolve,
-        native_ok=result.native_ok,
-        container_ok=result.container_ok,
-        fidelity_check=result.fidelity_check,
-        rng_check=result.rng_check,
-    )
+    _deliver()
 
     return result
