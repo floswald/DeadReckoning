@@ -294,7 +294,7 @@ What is actually hard about this problem is reconstructing a working pipeline fr
 | 2 | `paper_tex_path` | Where is your `paper.tex`? (Enter to auto-detect) | No |
 | 3 | `code_root` | Where is your code? | No |
 | 4 | `master_script` | What is the master/entry script? (Enter to auto-detect) | No |
-| 5 | `data_root` | Where is your data? | No |
+| 5 | `data_roots` | Where is your data? One or more locations, comma-separated. | No |
 | 6 | `reference_exhibit_dirs` | Where are your output files stored — the figures/tables in your conditionally accepted paper PDF, right now? One or more absolute paths, comma-separated. | No — this is FIDELITY's reference; see its Tool reference entry below |
 | 7 | `last_run_date` | When did you last run this project successfully? | No |
 | 8 | `languages_claimed` | Which languages does this project use? (Enter to auto-detect) | No |

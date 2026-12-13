@@ -192,7 +192,7 @@ def identify_questions(
         for ep in scan.external_paths:
             if ep.kind in ("dropbox", "absolute", "network", "unc"):
                 # Suppress if intake already told us where data is and path matches
-                if intake is not None and intake.data_root and ep.raw.startswith(intake.data_root):
+                if intake is not None and any(ep.raw.startswith(root) for root in intake.data_roots):
                     continue
                 questions.append(AuthorQuestion(
                     gap_kind="external_data_missing",
@@ -320,16 +320,16 @@ def _contradiction_questions(
                 ),
             ))
 
-    # data_root given but path doesn't exist on disk
-    if intake.data_root:
-        data_path = Path(intake.data_root)
+    # data_roots given but a path doesn't exist on disk — one question per missing root
+    for data_root in intake.data_roots:
+        data_path = Path(data_root)
         if not data_path.is_absolute():
-            data_path = graph.project_root / intake.data_root
+            data_path = graph.project_root / data_root
         if not data_path.exists():
             contradictions.append(AuthorQuestion(
                 gap_kind="intake_contradiction",
                 question=(
-                    f"You said data is at `{intake.data_root}`, "
+                    f"You said data is at `{data_root}`, "
                     "but that path does not exist on this machine. "
                     "Has the data been moved, or is it on a different drive or machine?"
                 ),

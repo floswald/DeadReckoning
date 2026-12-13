@@ -12,7 +12,7 @@
 # --- setup: canned intake answers, so nobody has to type them live ---
 
 cat > demo/toy_paper_answers.json <<'EOF'
-{"restricted_data": "no", "languages_claimed": "R", "data_root": "data", "master_script": ""}
+{"restricted_data": "no", "languages_claimed": "R", "data_roots": "data", "master_script": ""}
 EOF
 
 

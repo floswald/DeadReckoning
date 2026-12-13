@@ -3,8 +3,8 @@ project:
   render:
     - dead-reckoning.qmd
   resources:
-    - offline-assets/**
-    - img/**
+    - /offline-assets/**
+    - /img/**
 
 profile:
   default: cast

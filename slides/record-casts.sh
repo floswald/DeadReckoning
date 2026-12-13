@@ -21,10 +21,12 @@
 # Requirements per demo:
 #   toy             - needs $ANTHROPIC_API_KEY (LLM fix-loop act). Act 1's
 #                     "claim R-only" questionnaire is answered live, on
-#                     camera, same as presenting. Use --skip-docker
-#                     unless you also have $STATA_LICENSE_PATH + the
-#                     stata18_5-mp base image built.
-#   bus             - needs $ANTHROPIC_API_KEY. No Docker in this segment.
+#                     camera, same as presenting. Runs the full pipeline
+#                     (incl. Docker) when $STATA_LICENSE_PATH is set and the
+#                     stata18_5-mp base image is built; run_demo.py falls
+#                     back to --skip-docker on its own otherwise.
+#   bus             - needs $ANTHROPIC_API_KEY. Runs the full pipeline incl.
+#                     Docker build/run — no license/image prerequisite here.
 #   landuse         - needs $ANTHROPIC_API_KEY + a local Stata install
 #                     (native RUN step actually drives Stata).
 #   coauthor_drift  - no API key, no Docker, no Stata license (R + Julia
@@ -41,9 +43,6 @@
 #                     The demo's whole point is that even a poisoned
 #                     client with an API key set is never touched.
 #
-# --idle-time-limit 2 caps any silence (Stata startup, API latency, or
-# you taking your time between hitting Enter and narrating the next
-# step) at 2s on playback, without losing any actual output.
 
 set -euo pipefail
 cd "$(dirname "$0")/../demo"
@@ -51,39 +50,51 @@ cd "$(dirname "$0")/../demo"
 OUT="../slides/offline-assets/casts"
 mkdir -p "$OUT"
 
+# toy/bus/landuse dispatch to Claude when a gap needs it; without a key
+# they fall back to a no-op "skipped" branch instead of failing, so warn
+# here rather than letting that pass silently.
+require_api_key() {
+  if [ -z "${ANTHROPIC_API_KEY:-}" ]; then
+    echo "!!! \$ANTHROPIC_API_KEY is not set — $1 will skip its LLM-FIX step instead of running the full pipeline." >&2
+  fi
+}
+
 record_toy() {
+  require_api_key "toy"
   echo ">>> Recording toy demo (act 1 is interactive — answer as the author, claim R-only; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo.py --skip-docker --pause" "$OUT/toy.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo.py --pause" "$OUT/toy.cast"
 }
 
 record_bus() {
+  require_api_key "bus"
   echo ">>> Recording bus_locations demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_bus_locations.py --pause" "$OUT/bus.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_bus_locations.py --pause" "$OUT/bus.cast"
 }
 
 record_landuse() {
+  require_api_key "landuse"
   echo ">>> Recording landuse demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_landuse.py --pause" "$OUT/landuse.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_landuse.py --pause" "$OUT/landuse.cast"
 }
 
 record_coauthor_drift() {
   echo ">>> Recording coauthor_drift demo (--pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_coauthor_drift.py --pause" "$OUT/coauthor_drift.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_coauthor_drift.py --pause" "$OUT/coauthor_drift.cast"
 }
 
 record_fanout() {
   echo ">>> Recording landuse_fanout demo (needs local Stata + Julia; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_landuse_fanout.py --pause" "$OUT/fanout.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_landuse_fanout.py --pause" "$OUT/fanout.cast"
 }
 
 record_rcpp_rng() {
   echo ">>> Recording rcpp_rng demo (needs local R + Rcpp toolchain + Stata; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_rcpp_rng.py --pause" "$OUT/rcpp_rng.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_rcpp_rng.py --pause" "$OUT/rcpp_rng.cast"
 }
 
 record_restricted() {
   echo ">>> Recording restricted demo (no API key, no Docker, no Stata/MATLAB; --pause between pipeline steps)"
-  asciinema rec --idle-time-limit 2 -c "uv run python3 run_demo_restricted.py --pause" "$OUT/restricted.cast"
+  asciinema rec --overwrite --window-size 100x28 -c "uv run python3 run_demo_restricted.py --pause" "$OUT/restricted.cast"
 }
 
 case "${1:-}" in

@@ -97,7 +97,7 @@ class TestQuestionnaire:
             "restricted_data": "no",
             "paper_tex_path": "paper/main.tex",
             "code_root": "code/",
-            "data_root": "data/",
+            "data_roots": "data/",
             "last_run_date": "March 2023",
             "languages_claimed": "R, Stata",
             "has_stata_license": "yes",
@@ -108,7 +108,7 @@ class TestQuestionnaire:
         assert result.restricted_data is False
         assert result.paper_tex_path == "paper/main.tex"
         assert result.code_root == "code/"
-        assert result.data_root == "data/"
+        assert result.data_roots == ["data/"]
         assert result.last_run_date == "March 2023"
         assert "R" in result.languages_claimed
         assert "Stata" in result.languages_claimed
@@ -120,7 +120,7 @@ class TestQuestionnaire:
         result = questionnaire(answers={"restricted_data": "no"})
         assert result.paper_tex_path is None
         assert result.last_run_date is None
-        assert result.data_root is None
+        assert result.data_roots == []
         assert result.reference_exhibit_dirs == []
 
     def test_reference_exhibit_dirs_parsed_from_comma_separated_paths(self):
@@ -341,17 +341,26 @@ class TestContradictionDetection:
         assert not date_contradictions
 
     def test_data_root_missing_on_disk(self, tmp_path):
-        intake = _make_intake(data_root="nonexistent_data_dir")
+        intake = _make_intake(data_roots=["nonexistent_data_dir"])
         graph = _make_graph(project_root=str(tmp_path))
         contradictions = _contradiction_questions(intake, graph, None, None)
         assert any("does not exist" in q.question for q in contradictions)
 
     def test_data_root_present_on_disk_no_contradiction(self, tmp_path):
         (tmp_path / "data").mkdir()
-        intake = _make_intake(data_root="data")
+        intake = _make_intake(data_roots=["data"])
         graph = _make_graph(project_root=str(tmp_path))
         contradictions = _contradiction_questions(intake, graph, None, None)
         assert not any("does not exist" in q.question for q in contradictions)
+
+    def test_multiple_data_roots_one_missing(self, tmp_path):
+        (tmp_path / "data").mkdir()
+        intake = _make_intake(data_roots=["data", "nonexistent_data_dir"])
+        graph = _make_graph(project_root=str(tmp_path))
+        contradictions = _contradiction_questions(intake, graph, None, None)
+        missing = [q for q in contradictions if "does not exist" in q.question]
+        assert len(missing) == 1
+        assert "nonexistent_data_dir" in missing[0].question
 
     def test_no_intake_no_contradictions(self):
         qs = identify_questions(_make_graph(), _make_env(), intake=None)

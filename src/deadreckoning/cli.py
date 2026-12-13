@@ -10,27 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .orchestrator import STOP_AFTER_STEPS
-
-
-# ---------------------------------------------------------------------------
-# ANSI helpers (no deps; fall back to plain if not a tty)
-# ---------------------------------------------------------------------------
-
-_USE_COLOR = sys.stdout.isatty()
-
-
-def _c(text: str, code: str) -> str:
-    if not _USE_COLOR:
-        return text
-    return f"\033[{code}m{text}\033[0m"
-
-
-def _green(t: str) -> str:   return _c(t, "32")
-def _red(t: str) -> str:     return _c(t, "31")
-def _yellow(t: str) -> str:  return _c(t, "33")
-def _cyan(t: str) -> str:    return _c(t, "36")
-def _bold(t: str) -> str:    return _c(t, "1")
-def _dim(t: str) -> str:     return _c(t, "2")
+from ._console import _USE_COLOR, _bold, _cyan, _dim, _green, _prefix, _red, _yellow
 
 _OK   = _green("✓")
 _FAIL = _red("✗")
@@ -69,11 +49,6 @@ def _gate_restricted(project: Path, args: argparse.Namespace):
         still_restricted = True  # no way to ask — fail safe
 
     return restricted if still_restricted else None
-
-
-def _prefix() -> str:
-    """`[dr]` tag prepended to the startup banner — cyan+bold, dims to plain text with --no-color."""
-    return _bold(_cyan("[dr]"))
 
 
 def _print_banner() -> None:

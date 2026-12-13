@@ -1,22 +1,19 @@
 """Smoke test for the LandUse demo script (demo/run_demo_landuse.py).
 
-Fixture sanity checks run everywhere. The full end-to-end run needs a
-local Stata install (native RUN step) and ANTHROPIC_API_KEY (LLM fix
-loop for the rigged renamed-file bug) — marked local+llm, same as the
-Rscript-dependent CLI test in test_cli.py, and excluded from CI by
-`-m "not local and not llm"` (see .github/workflows/ci.yml).
-
-Run locally with:
-    ANTHROPIC_API_KEY=... pytest tests/test_demo_landuse.py -v -m "local and llm"
+The rigged renamed-file bug (code references FRA_base.dta, disk has
+FRA_base_v2.dta) is a GRAPH-level `input_missing_from_disk` gap, which is
+a *blocking* ASK question — so the pipeline now halts at ASK, writing
+QUESTIONS.md, before ever reaching native RUN or the LLM fix loop. That
+makes the end-to-end run deterministic and dependency-free (no Stata
+install, no ANTHROPIC_API_KEY needed to observe it) — it was previously
+marked local+stata+llm back when ASK didn't catch this gap and the run
+actually fell through to a live Stata execution + Claude fix.
 """
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
-
-import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
 FIXTURE = REPO_ROOT / "demo" / "landuse_real"
@@ -65,23 +62,16 @@ def test_scan_finds_no_external_paths():
 
 
 # ---------------------------------------------------------------------------
-# Full pipeline — requires local Stata + live Claude API call
+# Full pipeline — halts at ASK; no Stata/LLM needed to reach that point
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.local
-@pytest.mark.stata
-@pytest.mark.llm
-def test_demo_script_runs_end_to_end(capsys):
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        pytest.skip("ANTHROPIC_API_KEY not set")
-
+def test_demo_script_halts_at_ask_for_renamed_file(capsys):
     import run_demo_landuse
 
     run_demo_landuse.main(terse=True)
 
     out = capsys.readouterr().out
     assert "restricted: False" in out
-    assert "re-run after LLM fix: OK" in out
-    assert "figure1.pdf" in out
+    assert "author input required: True" in out
+    assert "QUESTIONS.md written" in out

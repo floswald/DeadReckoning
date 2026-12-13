@@ -91,7 +91,7 @@ def test_intake_restricted_yes_aborts_before_copy_no_filename_trigger(tmp_path: 
     (tmp_path / "data" / "wages.csv").write_bytes(b"")  # innocuous name
     (tmp_path / "paper.tex").write_text(r"\documentclass{article}\begin{document}\end{document}")
 
-    intake = questionnaire(answers={"restricted_data": "yes", "data_root": "data"})
+    intake = questionnaire(answers={"restricted_data": "yes", "data_roots": "data"})
 
     snapshot_before = set(Path(tempfile.gettempdir()).glob("dr_*"))
 

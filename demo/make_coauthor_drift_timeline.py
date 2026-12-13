@@ -29,11 +29,10 @@ Actor = Literal["A1", "A2", "BOTH"]
 RED = "#7a2e2e"
 RED_TEXT = "#ffffff"
 
-A1_COLOR = "#2b4c7e"      # Author 1 — blue
-A1_FILL = "#eaf1fb"
-A2_COLOR = "#6b3fa0"      # Author 2 — purple
-A2_FILL = "#f3ecfa"
-NEUTRAL_STROKE = "#555555"
+A1_COLOR = "#3d8bfe"      # Author 1 — blue
+A1_FILL = "#d9e5f5"
+A2_COLOR = "#ff0303"      # Author 2 — purple
+A2_FILL = "#ebbcbcbd"
 NEUTRAL_FILL = "#f0f0f0"
 
 AXIS_COLOR = "#222222"
@@ -44,73 +43,40 @@ TICK_LEN = 14
 
 # AXIS_X needs enough clearance to its left for a full right-anchored
 # date label (e.g. "2025-05-20") to not run off the canvas edge.
-AXIS_X = 95
+AXIS_X = 150
 
-A1_X = AXIS_X + 55                   # 150
-COL_W = 265
+A1_X = AXIS_X + 40
+COL_W = 430
 GAP_COLS = 20
-A2_X = A1_X + COL_W + GAP_COLS       # 435
+A2_X = A1_X + COL_W + GAP_COLS    
 NEUTRAL_X = A1_X
-NEUTRAL_W = (A2_X + COL_W) - A1_X    # spans both columns, 550
+NEUTRAL_W = (A2_X + COL_W) - A1_X    # spans both columns
 
-WIDTH = A2_X + COL_W + 30            # 730
+WIDTH = A2_X + COL_W + 10
 
-STRIPE_W = 6                         # actor-identity stripe on each box's left edge
+STRIPE_W = 7                         # actor-identity stripe on each box's left edge
 
-HEADER_Y = 22
-TOP_MARGIN = 55                      # first tick starts below the column headers
+HEADER_Y = 20
+TOP_MARGIN = 38                      # first tick starts below the column headers
 
-# Conservative chars-per-line estimate at font-size 12.5 Helvetica, so
+# Conservative chars-per-line estimate at FONT_SIZE Helvetica, so
 # `wrap_lines` can safely re-wrap any phrase that would otherwise overflow
 # its box — avoids hand-counting characters for every line of text below.
-MAX_CHARS_COL = 30
-MAX_CHARS_NEUTRAL = 62
+MAX_CHARS_COL = 48
+MAX_CHARS_NEUTRAL = 100
+
+FONT_SIZE = 22
 
 # (date, lines, actor, is_red) — each line is a logical phrase; long ones
 # are automatically re-wrapped to fit the box width at render time.
 events: list[tuple[str, list[str], Actor, bool]] = [
-    (
-        "2024-01-08",
-        ["clean.R run", "-> panel.csv"],
-        "A1",
-        False,
-    ),
-    (
-        "2024-01-10",
-        ["export.do run (Stata 12)", "-> input_data_from_2.csv (v1)"],
-        "A2",
-        False,
-    ),
-    (
-        "2024-01-12",
-        ["combine.jl run #1", "(reads panel.csv + csv v1)", "-> Table 3 (v1 numbers)"],
-        "A1",
-        False,
-    ),
-    (
-        "2024-03-05",
-        ["Upgrades Stata 12 -> 18, reruns export.do", "csv overwritten with v2 (full precision)", "combine.jl NOT rerun"],
-        "A2",
-        True,
-    ),
-    (
-        "2025-05-20",
-        ['"Final" PDF generated, sent to journal', "(still v1 Table 3)"],
-        "BOTH",
-        False,
-    ),
-    (
-        "2025-06-01",
-        ["Paper accepted", "(still carries v1 numbers)"],
-        "BOTH",
-        False,
-    ),
-    (
-        "2026 (today)",
-        ["Author 1 reruns the pipeline:", "combine.jl reads panel.csv + csv (v2)", "Table 3 regenerated -- no longer matches the PDF"],
-        "A1",
-        True,
-    ),
+    ("2024-01-08", ["clean.R run -> panel.csv"], "A1", False),
+    ("2024-01-10", ["export.do (Stata 12) -> csv v1"], "A2", False),
+    ("2024-01-12", ["combine.jl run #1", "panel.csv + csv v1 -> Table 3 (v1)"], "A1", False),
+    ("2024-03-05", ["Stata 18 rerun: csv overwritten (v2)", "combine.jl NOT rerun"], "A2", True),
+    ("2025-05-20", ['"Final" PDF sent to journal (still v1 Table 3)'], "BOTH", False),
+    ("2025-06-01", ["Paper accepted (still carries v1 numbers)"], "BOTH", False),
+    ("2026 (today)", ["Author 1 reruns combine.jl with csv v2", "Table 3 no longer matches the PDF"], "A1", True),
 ]
 
 # Everything from right after the silent re-export onward is the
@@ -119,13 +85,13 @@ events: list[tuple[str, list[str], Actor, bool]] = [
 # spacing.
 BREAK_AFTER_INDEX = 3
 
-GAP_PAD_NORMAL = 34
-GAP_PAD_BREAK = 16   # compressed — this is the ~2-year jump, deliberately tighter
-BOTTOM_MARGIN = 30
-AXIS_OVERSHOOT = 35  # axis extends this far past the last tick, so the arrowhead clears it
+GAP_PAD_NORMAL = 60
+GAP_PAD_BREAK = 26   # compressed — this is the ~2-year jump, deliberately tighter
+BOTTOM_MARGIN = 14
+AXIS_OVERSHOOT = 14  # axis extends this far past the last tick, so the arrowhead clears it
 
-LINE_H = 16
-BOX_V_PAD = 18
+LINE_H = 21
+BOX_V_PAD = 12
 
 
 def box_geometry(actor: Actor) -> tuple[int, int]:
@@ -158,13 +124,13 @@ def event_block(y_center: int, date: str, raw_lines: list[str], actor: Actor, is
     h = box_height(lines)
 
     if is_red:
-        fill, stroke, text_fill = RED, RED, RED_TEXT
+        fill, text_fill = RED, RED_TEXT
     elif actor == "A1":
-        fill, stroke, text_fill = A1_FILL, A1_COLOR, TEXT_COLOR
+        fill, text_fill = A1_FILL, TEXT_COLOR
     elif actor == "A2":
-        fill, stroke, text_fill = A2_FILL, A2_COLOR, TEXT_COLOR
+        fill, text_fill = A2_FILL, TEXT_COLOR
     else:
-        fill, stroke, text_fill = NEUTRAL_FILL, NEUTRAL_STROKE, TEXT_COLOR
+        fill, text_fill = NEUTRAL_FILL, TEXT_COLOR
 
     svg = []
 
@@ -177,7 +143,7 @@ def event_block(y_center: int, date: str, raw_lines: list[str], actor: Actor, is
     # date label, left of axis
     svg.append(
         f'<text x="{AXIS_X - TICK_LEN}" y="{y_center + 4}" text-anchor="end" '
-        f'font-family="{FONT}" font-size="12.5" font-weight="600" fill="{AXIS_COLOR}">{date}</text>'
+        f'font-family="{FONT}" font-size="{FONT_SIZE}" font-weight="600" fill="{AXIS_COLOR}">{date}</text>'
     )
     # connector from axis to box
     svg.append(
@@ -188,8 +154,8 @@ def event_block(y_center: int, date: str, raw_lines: list[str], actor: Actor, is
     # event box
     box_y = y_center - h / 2
     svg.append(
-        f'<rect x="{box_x}" y="{box_y}" width="{box_w}" height="{h}" rx="6" '
-        f'fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+        f'<rect x="{box_x}" y="{box_y}" width="{box_w}" height="{h}" '
+        f'fill="{fill}"/>'
     )
 
     # actor-identity stripe on the box's left edge — makes "who did this"
@@ -212,12 +178,12 @@ def event_block(y_center: int, date: str, raw_lines: list[str], actor: Actor, is
 
     # text lines inside the box (indented past the stripe)
     n = len(lines)
-    start_y = y_center - (n - 1) * LINE_H / 2 + 5
+    start_y = y_center - (n - 1) * LINE_H / 2 + 6
     for i, line in enumerate(lines):
         weight = "700" if i == 0 else "400"
         svg.append(
-            f'<text x="{box_x + STRIPE_W + 10}" y="{start_y + i * LINE_H}" '
-            f'font-family="{FONT}" font-size="12.5" font-weight="{weight}" fill="{text_fill}">{line}</text>'
+            f'<text x="{box_x + STRIPE_W + 12}" y="{start_y + i * LINE_H}" '
+            f'font-family="{FONT}" font-size="{FONT_SIZE}" font-weight="{weight}" fill="{text_fill}">{line}</text>'
         )
     return "\n".join(svg)
 
@@ -243,7 +209,7 @@ def column_header(x: int, w: int, label: str, color: str) -> str:
     cx = x + w / 2
     svg = [
         f'<text x="{cx}" y="{HEADER_Y}" text-anchor="middle" '
-        f'font-family="{FONT}" font-size="15" font-weight="700" fill="{color}">{label}</text>',
+        f'font-family="{FONT}" font-size="19" font-weight="700" fill="{color}">{label}</text>',
         f'<rect x="{x}" y="{HEADER_Y + 8}" width="{w}" height="3" rx="1.5" fill="{color}"/>',
     ]
     return "\n".join(svg)
@@ -259,7 +225,7 @@ def break_mark(y: int) -> str:
             f'stroke="{AXIS_COLOR}" stroke-width="2.5"/>'
         )
     svg.append(
-        f'<text x="{AXIS_X + 24}" y="{y + 5}" font-family="{FONT}" font-size="13" '
+        f'<text x="{AXIS_X + 24}" y="{y + 5}" font-family="{FONT}" font-size="16" '
         f'font-style="italic" fill="{RED}">~1.5 years, forgotten</text>'
     )
     return "\n".join(svg)

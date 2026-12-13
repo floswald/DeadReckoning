@@ -68,7 +68,7 @@ PRIVATE = REPO_ROOT / "demo" / "landuse_fanout_private"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from demo_common import deliver_on_halt  # noqa: E402
+from demo_common import deliver_on_halt, show_file  # noqa: E402
 
 EXHIBITS = [
     Path("output/data/plots/figure1.pdf"),
@@ -254,7 +254,7 @@ def main(terse: bool = False) -> None:
 
     # FIDELITY — run once per exhibit, then aggregate.
     if not terse:
-        step("FIDELITY (new)", "compare each regenerated exhibit against its published reference")
+        step("FIDELITY", "compare each regenerated exhibit against its published reference")
     results = [
         check_exhibit_fidelity(working_copy, graph, exhibit, reference_content[exhibit])
         for exhibit in EXHIBITS

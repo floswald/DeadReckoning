@@ -1,4 +1,4 @@
-"""Real-world test: LandUse full replication package (Oswald et al.).
+"""Real-world test: LandUse full replication package (Coeurdacier, Oswald, Teignier).
 
 Multi-language package: Stata (step 1) → R (steps 2/4) → Julia (step 3).
 
