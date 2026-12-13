@@ -70,3 +70,12 @@ def test_run_command_chains_scripts_each_with_own_interpreter():
     cmd = _build_run_command("img", Path("/p"), None, _julia_plus_r(), None,
                              scripts=["code/clean.R", "code/combine.jl"])
     assert cmd[-1] == "Rscript code/clean.R && julia code/combine.jl"
+
+
+def test_julia_stdlibs_and_jlls_not_pkg_added():
+    jl = EnvSpec(language="Julia", language_version="1.10",
+                 packages=[_pkg("CSV"), _pkg("Dates"), _pkg("Zlib_jll"), _pkg("LinearAlgebra")])
+    df = generate_dockerfile(jl)
+    assert 'Pkg.add(["CSV"])' in df
+    df2 = generate_dockerfile(EnvSpec(language="R", additional=[jl]))
+    assert 'Pkg.add(["CSV"])' in df2

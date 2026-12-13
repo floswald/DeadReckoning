@@ -355,8 +355,14 @@ def _from_manifest_toml(manifest: Path) -> EnvSpec:
                         if p.name == current_pkg and p.version is None:
                             p.version = vm.group(1)
 
+    julia_version = data.get("julia_version")
+    if not julia_version:
+        vm = re.search(r'^julia_version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+        julia_version = vm.group(1) if vm else None
+
     return EnvSpec(
         language="Julia",
+        language_version=julia_version,
         packages=packages,
         pin_method=PinMethod.manifest_toml,
         confidence=0.95,

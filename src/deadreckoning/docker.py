@@ -210,9 +210,30 @@ def _python_dockerfile(env_spec: EnvSpec) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Julia standard-library packages ship with Julia and cannot be Pkg.add'ed
+# (a Manifest.toml lists them alongside registered packages).
+_JULIA_STDLIBS = frozenset({
+    "ArgTools", "Artifacts", "Base64", "CRC32c", "Dates", "DelimitedFiles", "Distributed",
+    "Downloads", "FileWatching", "Future", "InteractiveUtils", "JuliaSyntaxHighlighting",
+    "LazyArtifacts", "LibCURL", "LibGit2", "Libdl", "LinearAlgebra", "Logging", "Markdown",
+    "Mmap", "NetworkOptions", "Pkg", "Printf", "Profile", "REPL", "Random", "SHA",
+    "Serialization", "SharedArrays", "Sockets", "SparseArrays", "Statistics", "StyledStrings",
+    "TOML", "Tar", "Test", "UUIDs", "Unicode",
+})
+
+
+def _julia_install_names(env_spec: EnvSpec) -> list[str]:
+    """Registered packages to Pkg.add: no stdlibs, no *_jll binary artifacts
+    (both come with Julia / get pulled in as dependencies)."""
+    return [
+        p.name for p in env_spec.packages
+        if p.name not in _JULIA_STDLIBS and not p.name.endswith("_jll")
+    ]
+
+
 def _julia_dockerfile(env_spec: EnvSpec) -> str:
     version = env_spec.language_version or _DEFAULT_JULIA_VERSION
-    pkg_names = [p.name for p in env_spec.packages]
+    pkg_names = _julia_install_names(env_spec)
 
     lines = [
         f"FROM {_JULIA_BASE.format(version=version)}",
@@ -277,9 +298,16 @@ def _julia_tarball_install(version: str) -> list[str]:
     return [
         "RUN set -eux; arch=$(uname -m); \\",
         '    case "$arch" in x86_64) d=x64;; aarch64) d=aarch64;; esac; \\',
+        "    mkdir -p /opt/julia; \\",
         f'    curl -fsSL "https://julialang-s3.julialang.org/bin/linux/$d/{major_minor}/{stem}-linux-$arch.tar.gz" '
-        "| tar -xz -C /opt; \\",
-        "    ln -s /opt/julia-*/bin/julia /usr/local/bin/julia",
+        "| tar -xz -C /opt/julia --strip-components=1; \\",
+        # Julia must load ITS bundled libs (e.g. libzstd 1.5.7), not the older
+        # system ones the Ubuntu base image carries: wrap, don't set a global
+        # LD_LIBRARY_PATH (that would leak into R).
+        "    printf '%s\\n' '#!/bin/sh' "
+        "'export LD_LIBRARY_PATH=\"/opt/julia/lib:/opt/julia/lib/julia${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"' "
+        "'exec /opt/julia/bin/julia \"$@\"' > /usr/local/bin/julia; \\",
+        "    chmod +x /usr/local/bin/julia",
         "",
     ]
 
@@ -351,8 +379,9 @@ def _multi_dockerfile(specs: list[EnvSpec], unsupported: list[str]) -> str:
     if jl:
         if not base.startswith("julia:"):
             lines += _julia_tarball_install(jl.language_version or _DEFAULT_JULIA_VERSION)
-        if jl.packages:
-            names = '", "'.join(p.name for p in jl.packages)
+        jl_names = _julia_install_names(jl)
+        if jl_names:
+            names = '", "'.join(jl_names)
             lines += [f'RUN julia -e \'using Pkg; Pkg.add(["{names}"])\'', ""]
 
     cmd = {"R": '["Rscript", "code/run.R"]', "PYTHON": '["python", "code/analysis.py"]',
