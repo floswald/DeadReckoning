@@ -2,7 +2,7 @@
 
 Third presentation demo, same narrated step-by-step style as `run_demo.py`
 (toy_paper) and `run_demo_bus_locations.py` (bus_locations_real). Payoff:
-real, published, own paper (Oswald, *Land Use, Structural Change and Urban
+real, published, own paper (Coeurdacier, Oswald and Teignier, *Land Use, Structural Change and Urban
 Expansion*, REStud, github.com/floswald/LandUse-REStud, data on Zenodo) —
 proves DeadReckoning on a genuine multi-language (Julia/R/Stata), many-
 dataset package, not just a toy.

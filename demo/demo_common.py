@@ -21,3 +21,12 @@ def deliver_on_halt(working_copy: Path, graph, env_spec, reason: str, qa=None):
     print(f"  AGENT_README.md:    {deliver.readme_path}")
     print(f"  DELIVERY_REPORT.md: {deliver.report_path}")
     return deliver
+
+
+def show_file(path: Path, label: str | None = None) -> None:
+    """Print a file's content, indented, under a [label] header. No-op if absent."""
+    if not path.exists():
+        return
+    print(f"\n  [{label or path.name}]")
+    for line in path.read_text().splitlines():
+        print(f"    {line}")

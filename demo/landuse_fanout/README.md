@@ -9,7 +9,7 @@ drift shapes from the deck in one run: the parallel fan-out below, and
 the chain-drift mechanism from `demo/coauthor_drift/` (Demo 4), live, fed
 by real Stata output.
 
-Source: Oswald, *Land Use, Structural Change and Urban Expansion*, REStud
+Source: Coeurdacier, Oswald and Teignier, *Land Use, Structural Change and Urban Expansion*, REStud
 (github.com/floswald/LandUse-REStud, data on Zenodo).
 
 ## Data

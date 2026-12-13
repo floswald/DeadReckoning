@@ -123,7 +123,7 @@ Needs `ANTHROPIC_API_KEY` for the LLM fix-loop act, same as segment 1.
 ## 3. Real package — `run_demo_landuse.py`
 
 One-script, one-data-file slice of a real, published, own-authored
-replication package: Oswald, *Land Use, Structural Change and Urban
+replication package: Coeurdacier, Oswald and Teignier, *Land Use, Structural Change and Urban
 Expansion* (REStud), github.com/floswald/LandUse-REStud, data on Zenodo.
 The full package is Julia + R + Stata across many real-world data
 sources (GHS, Copernicus CLC, INSEE, Schauberger yields, Shlomo Angel,

@@ -74,7 +74,7 @@ PROJECT = REPO_ROOT / "demo" / "rcpp_rng"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from demo_common import deliver_on_halt  # noqa: E402
+from demo_common import deliver_on_halt, show_file  # noqa: E402
 
 
 def banner(title: str) -> None:
@@ -126,7 +126,7 @@ def main(terse: bool = False) -> None:
     print("    3. src/shocks.cpp draws from R's RNG with no set.seed() anywhere upstream")
 
     paper_pdf = PROJECT / "paper.pdf"
-    print(f"\n  Already-published paper (compiled ahead of time, output/ seeded from")
+    print(f"\n Accepted paper (compiled ahead of time, output/ seeded from")
     print(f"  reference/ — this is what the audience has in hand before any of this")
     print(f"  runs): {paper_pdf}")
 
@@ -287,7 +287,7 @@ def main(terse: bool = False) -> None:
     print(f"  present: {validation.present}")
     print(f"  missing: {validation.missing}")
     print("  (green — exit 0, both files exist. Nothing here can tell you the numbers")
-    print("   are different from the ones already published.)")
+    print("   are different from the ones in accepted paper.)")
 
     # FIDELITY
     graph = build_graph(working_copy)

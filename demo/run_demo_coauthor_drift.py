@@ -63,10 +63,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PROJECT = REPO_ROOT / "demo" / "coauthor_drift"
 PRIVATE = REPO_ROOT / "demo" / "coauthor_drift_private"
+# The exhibits exactly as they appear in the accepted PDF, kept outside the
+# project: the folder the author points to at intake.
+ACCEPTED = REPO_ROOT / "demo" / "coauthor_drift_accepted"
 
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from demo_common import deliver_on_halt  # noqa: E402
+from demo_common import deliver_on_halt, show_file  # noqa: E402
 
 # Timeline stamped explicitly via os.utime() below — mtimes do not survive
 # a fresh git clone/CI checkout, so this demo can't rely on whatever mtimes
@@ -93,7 +96,22 @@ def step(name: str, explanation: str) -> None:
     print(f"    {explanation}")
 
 
-def main(terse: bool = False) -> None:
+def run_intake(scripted: bool):
+    from deadreckoning.intake import questionnaire
+
+    banner("The author fills out the intake questionnaire")
+    print("  The tables as they appear in the accepted PDF are saved here:")
+    print(f"    {ACCEPTED}")
+    print()
+    if scripted:
+        answers = {"restricted_data": "no", "reference_exhibit_dirs": str(ACCEPTED)}
+        for k, v in answers.items():
+            print(f"  {k}: {v!r}")
+        return questionnaire(answers=answers)
+    return questionnaire()
+
+
+def main(terse: bool = False, scripted: bool = False) -> None:
     import shutil
     import tempfile
 
@@ -101,11 +119,12 @@ def main(terse: bool = False) -> None:
     from deadreckoning.capture import capture_env
     from deadreckoning.clean import run_clean_step
     from deadreckoning.confidentiality import check_restricted
+    from deadreckoning.fidelity_check import run_fidelity_check_step
     from deadreckoning.fix_loop import append_fix_report, run_fix_loop
     from deadreckoning.graph import build_graph
     from deadreckoning.provenance import render_data_exhibit_map, trace_exhibit_inputs, write_data_exhibit_map
     from deadreckoning.resolve import resolve_paths
-    from deadreckoning.runner import check_exhibit_fidelity, run_natively, validate_outputs
+    from deadreckoning.runner import run_natively, validate_outputs
     from deadreckoning.scan import scan_scripts
 
     exhibit_path = Path("output/Table3.tex")
@@ -138,6 +157,11 @@ def main(terse: bool = False) -> None:
     print(f"  numbers — this is what the audience has in hand before any of")
     print(f"  this runs): {paper_pdf}")
 
+    intake = run_intake(scripted)
+    if intake.restricted_data:
+        print("  restricted: True (author confirmed at intake) — demo stops here")
+        return
+
     banner("Full pipeline run, step by step")
 
     # DETECT
@@ -153,11 +177,6 @@ def main(terse: bool = False) -> None:
     working_copy = tmpdir / PROJECT.name
     shutil.copytree(PROJECT, working_copy)
     print(f"  working copy: {working_copy}  (original project untouched)")
-
-    # The published reference — captured now, before anything is regenerated.
-    # This is deliberately the author's own accepted-paper table, not a
-    # separate oracle file: it's what already ships in the fixture.
-    reference_content = (working_copy / exhibit_path).read_bytes()
 
     # GRAPH
     graph = build_graph(working_copy)
@@ -180,7 +199,9 @@ def main(terse: bool = False) -> None:
     env_spec = capture_env(working_copy)
     if not terse:
         step("CAPTURE", "infer language/packages/pin-method from lockfiles or static scan")
-    print(f"  language={env_spec.language}  confidence={env_spec.confidence:.2f}")
+    print(f"  languages found: {', '.join(env_spec.languages)}")
+    for spec in [env_spec, *env_spec.additional]:
+        print(f"    {spec.language:<8} confidence={spec.confidence:.2f}  pin={spec.pin_method.value}")
 
     # SCAN
     scan = scan_scripts(working_copy)
@@ -264,23 +285,30 @@ def main(terse: bool = False) -> None:
     print(f"  missing: {validation.missing}")
     print("  (green — exit 0, file exists. Nothing here can tell you the number is wrong.)")
 
-    # FIDELITY — the new check this demo exists to showcase. Rebuild the
-    # graph first: the one built earlier captured data_files[].mtime before
-    # author 2's re-export landed, so it's stale by now.
-    graph = build_graph(working_copy)
-    fidelity = check_exhibit_fidelity(working_copy, graph, exhibit_path, reference_content)
+    # FIDELITY — the real pipeline step, against the folder named at intake.
     if not terse:
-        step("FIDELITY (new)", "compare the regenerated exhibit against the published reference — "
-                                "catches a divergence that every check above missed")
-    regenerated_content = (working_copy / exhibit_path).read_text()
-    print(f"  matches published reference: {fidelity.matches_reference}")
-    if not fidelity.matches_reference:
-        print(f"\n  published Table 3:\n{reference_content.decode().strip()}")
-        print(f"\n  regenerated Table 3:\n{regenerated_content.strip()}")
+        step("FIDELITY", "compare the regenerated exhibits against the ones in the folder "
+                                "named at intake")
+    check = run_fidelity_check_step(working_copy, intake, project_root=PROJECT)
+    for missing in check.missing_reference_dirs:
+        print(f"  reference folder not found: {missing}")
+    for inside in check.self_reference_dirs:
+        print(f"  reference folder ignored (it is the project's own output - would compare it to itself): {inside}")
+    if not check.attempted:
+        print("  skipped: no reference folder given at intake, nothing to compare against")
+    elif not check.reference_dirs:
+        print("  no usable reference folder — nothing compared")
+    else:
+        print(f"  {check.exhibits_checked} exhibit(s) compared, {len(check.mismatches)} mismatch(es)")
+    for fidelity in check.mismatches:
+        name = fidelity.exhibit.name
+        published = next(d / name for d in check.reference_dirs if (d / name).is_file())
+        print(f"\n  published {name}:\n{published.read_text().strip()}")
+        print(f"\n  regenerated {name}:\n{(working_copy / exhibit_path).read_text().strip()}")
         print(f"\n  {len(fidelity.suspects)} upstream file(s) implicated:")
-        for s in fidelity.suspects:
-            print(f"    {s.path}  [{s.evidence}, confidence={s.confidence}]")
-            print(f"      {s.detail}")
+        for suspect in fidelity.suspects:
+            print(f"    {suspect.path}  [{suspect.evidence}, confidence={suspect.confidence}]")
+            print(f"      {suspect.detail}")
 
     # CLEAN
     clean, needs_review = run_clean_step(working_copy, graph)
@@ -289,11 +317,15 @@ def main(terse: bool = False) -> None:
     print(f"  {len(clean.orphans)} orphan(s){' — CLEANUP.md written' if needs_review else ''}")
 
     banner("What happened")
-    print("  DETECT, SCAN, RESOLVE, ASK, FIX, RUN, VALIDATE — every one of them")
-    print("  passed clean. No crash, no warning, no missing file. The paper's")
-    print("  own author, rerunning their own accepted paper, would see a Table 3")
-    print("  that silently no longer matches the PDF — and nothing before the")
-    print("  new FIDELITY check could have told them why.")
+    if not check.attempted:
+        print("  Every step passed, and without a reference folder nothing could")
+        print("  tell that Table 3 no longer matches the accepted PDF.")
+    else:
+        print("  DETECT, SCAN, RESOLVE, ASK, FIX, RUN, VALIDATE — every one of them")
+        print("  passed clean. No crash, no warning, no missing file. The paper's")
+        print("  own author, rerunning their own accepted paper, would see a Table 3")
+        print("  that silently no longer matches the PDF — and nothing before the")
+        print("  new FIDELITY check could have told them why.")
     print()
     print("  The localizer's answer here is a mtime lead, not a verdict —")
     print("  author 2's machine has no git, so that's genuinely the best")
@@ -310,6 +342,7 @@ def main(terse: bool = False) -> None:
     deliver = run_deliver_step(
         working_copy, graph, env_spec,
         clean=clean,
+        fidelity_check=check,
         native_ok=all_ok,
         container_ok=False,
     )
@@ -329,6 +362,8 @@ if __name__ == "__main__":
                          help="One-line-per-step output instead of full step-by-step narration")
     parser.add_argument("--pause", action="store_true",
                          help="Wait for Enter before each pipeline step — for presenting live")
+    parser.add_argument("--non-interactive", action="store_true",
+                         help="Answer the intake questionnaire with canned answers (CI, tests)")
     args = parser.parse_args()
     _PAUSE = args.pause
-    main(terse=args.terse)
+    main(terse=args.terse, scripted=args.non_interactive)

@@ -13,74 +13,87 @@ from .models import EnvSpec, PackageSpec, PinMethod
 
 def capture_env(project_root: Path) -> EnvSpec:
     """
-    Detect and parse the environment spec from a project directory.
+    Detect and parse the environment spec(s) of a project directory.
 
-    Priority order:
+    Every language present is discovered, not just the first one found
+    (a project mixing e.g. R cleaning scripts with a Julia analysis is
+    common). The returned EnvSpec is the *primary* language — chosen by the
+    priority order below, which the Dockerfile / native-run machinery still
+    keys off — and every other language found hangs off `.additional`.
+
+    Priority order (first language to match is primary):
       renv.lock          → R (high confidence)
+      Manifest/Project   → Julia
       environment.yml    → Python conda
       requirements.txt   → Python pip_freeze
       pyproject.toml     → Python pyproject
       *.do files exist   → Stata (low confidence — no lockfile standard)
+      DESCRIPTION        → R package
       *.R files, no lock → R inferred from date
+      *.jl files         → Julia inferred from date
       *.py files, no env → Python inferred from date
+      *.m files          → MATLAB inferred from date
       fallback           → unknown
     """
-    renv_lock = project_root / "renv.lock"
-    if renv_lock.exists():
-        return _from_renv_lock(renv_lock)
+    found = capture_all_envs(project_root)
+    if not found:
+        return EnvSpec(language="unknown", confidence=0.0)
+    primary = found[0]
+    primary.additional = found[1:]
+    return primary
 
-    manifest_toml = project_root / "Manifest.toml"
-    if manifest_toml.exists():
-        return _from_manifest_toml(manifest_toml)
 
-    project_toml = project_root / "Project.toml"
-    if project_toml.exists():
-        return _from_project_toml(project_toml)
+def capture_all_envs(project_root: Path) -> list[EnvSpec]:
+    """One EnvSpec per language detected, in priority order (see
+    capture_env). A language is reported once, by its best evidence."""
+    found: list[EnvSpec] = []
+    seen: set[str] = set()
 
-    env_yml = project_root / "environment.yml"
-    if env_yml.exists():
-        return _from_environment_yml(env_yml)
+    def add(spec: EnvSpec | None) -> None:
+        if spec is not None and spec.language.upper() not in seen:
+            seen.add(spec.language.upper())
+            found.append(spec)
 
-    requirements = project_root / "requirements.txt"
-    if requirements.exists():
-        return _from_requirements_txt(requirements)
+    def exists(name: str) -> Path | None:
+        p = project_root / name
+        return p if p.exists() else None
 
-    pyproject = project_root / "pyproject.toml"
-    if pyproject.exists():
-        return _from_pyproject_toml(pyproject)
+    def rglob(*patterns: str) -> list[Path]:
+        return [f for pat in patterns for f in project_root.rglob(pat)]
 
-    do_files = list(project_root.rglob("*.do"))
-    if do_files:
+    if (p := exists("renv.lock")):
+        add(_from_renv_lock(p))
+    if (p := exists("Manifest.toml")):
+        add(_from_manifest_toml(p))
+    if (p := exists("Project.toml")):
+        add(_from_project_toml(p))
+    if (p := exists("environment.yml")):
+        add(_from_environment_yml(p))
+    if (p := exists("requirements.txt")):
+        add(_from_requirements_txt(p))
+    if (p := exists("pyproject.toml")):
+        add(_from_pyproject_toml(p))
+
+    if rglob("*.do"):
         from .stata import capture_stata_env
-        return capture_stata_env(project_root)
+        add(capture_stata_env(project_root))
 
-    # R package with DESCRIPTION — extract declared Imports
-    description = project_root / "DESCRIPTION"
-    if description.exists():
-        r_files = list(project_root.rglob("*.R")) + list(project_root.rglob("*.r"))
-        return _from_description(description, project_root, r_files)
-
-    # R project without renv.lock — infer snapshot date from file mtimes / git
-    r_files = list(project_root.rglob("*.R")) + list(project_root.rglob("*.r"))
+    r_files = rglob("*.R", "*.r")
+    if (p := exists("DESCRIPTION")):
+        # R package with DESCRIPTION — extract declared Imports
+        add(_from_description(p, project_root, r_files))
     if r_files:
-        return _r_inferred_from_date(project_root, r_files)
+        # R project without renv.lock — infer snapshot date from file mtimes / git
+        add(_r_inferred_from_date(project_root, r_files))
 
-    # Julia project without Manifest.toml
-    jl_files = list(project_root.rglob("*.jl"))
-    if jl_files:
-        return _julia_inferred_from_date(project_root, jl_files)
+    if (jl_files := rglob("*.jl")):
+        add(_julia_inferred_from_date(project_root, jl_files))
+    if (py_files := rglob("*.py")):
+        add(_python_inferred_from_date(project_root, py_files))
+    if (m_files := rglob("*.m")):
+        add(_matlab_inferred_from_date(project_root, m_files))
 
-    # Python project without any env file
-    py_files = list(project_root.rglob("*.py"))
-    if py_files:
-        return _python_inferred_from_date(project_root, py_files)
-
-    # MATLAB project — no lockfile standard; infer from mtime/git
-    m_files = list(project_root.rglob("*.m"))
-    if m_files:
-        return _matlab_inferred_from_date(project_root, m_files)
-
-    return EnvSpec(language="unknown", confidence=0.0)
+    return found
 
 
 def _from_renv_lock(lockfile: Path) -> EnvSpec:

@@ -13,19 +13,15 @@ Usage:
 from __future__ import annotations
 
 import re
-import sys
 from typing import Optional
 
 from .models import IntakeResult
+from ._console import _prefix
 
-
-# ---------------------------------------------------------------------------
-# ANSI helpers — self-contained (questionnaire() is also called directly by
-# demo/run_demo.py, bypassing cli.py's own color state).
-# ---------------------------------------------------------------------------
-
-_USE_COLOR = sys.stdout.isatty()
-_DR_TAG = "\033[1;36m[dr]\033[0m" if _USE_COLOR else "[dr]"
+# `_prefix()` comes from the leaf `_console` module, not `cli.py` — that
+# keeps this module import-light (questionnaire() runs before DETECT /
+# confidentiality checks, and is also called directly by demo/run_demo.py).
+_DR_TAG = _prefix()
 
 
 # ---------------------------------------------------------------------------
@@ -70,21 +66,22 @@ _QUESTIONS: list[dict] = [
         "kind": "str_optional",
     },
     {
-        "key": "data_root",
+        "key": "data_roots",
         "prompt": (
             "Where is your data? "
-            "(e.g. `data/`, or an absolute path like `/Users/you/Dropbox/data/`, "
+            "(e.g. `data/`, or an absolute path like `/Users/you/Dropbox/data/`; "
+            "separate multiple locations with commas; "
             "or press Enter if data is inside the project): "
         ),
-        "kind": "str_optional",
+        "kind": "path_list_optional",
     },
     {
         "key": "reference_exhibit_dirs",
         "prompt": (
             "Where are your output files stored -- i.e. where are the figures and "
             "tables that appear in your conditionally accepted paper PDF, on your "
-            "computer right now? Please give the absolute path to the relevant "
-            "directory, or several separated by commas if they're not all in one "
+            "computer right now? Please give the path to the relevant "
+            "directory (absolute, or relative to your project folder), or several separated by commas if they're not all in one "
             "place. Press Enter if you don't have these preserved separately from "
             "your working project: "
         ),
@@ -233,7 +230,7 @@ def questionnaire(
         paper_tex_path=raw.get("paper_tex_path"),
         code_root=raw.get("code_root"),
         master_script=raw.get("master_script"),
-        data_root=raw.get("data_root"),
+        data_roots=raw.get("data_roots") or [],
         reference_exhibit_dirs=raw.get("reference_exhibit_dirs") or [],
         last_run_date=raw.get("last_run_date"),
         languages_claimed=raw.get("languages_claimed") or [],

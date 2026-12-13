@@ -32,6 +32,7 @@ PROJECT = REPO_ROOT / "demo" / "toy_paper"
 sys.path.insert(0, str(REPO_ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from demo_common import deliver_on_halt  # noqa: E402
+from deadreckoning._console import _prefix  # noqa: E402
 
 
 _PAUSE = False  # set from --pause in main(); step() waits for Enter when True
@@ -40,7 +41,7 @@ _PAUSE = False  # set from --pause in main(); step() waits for Enter when True
 def banner(title: str) -> None:
     print()
     print("=" * 72)
-    print(title)
+    print(f"{_prefix()} {title}")
     print("=" * 72)
 
 
@@ -77,7 +78,7 @@ def act1_intake_lie(interactive: bool, scripted: bool) -> "IntakeResult":  # noq
             "restricted_data": "no",
             "languages_claimed": "R",
             "last_run_date": "",
-            "data_root": "data",
+            "data_roots": "data",
             "master_script": "",
         }
         for k, v in answers.items():
@@ -132,11 +133,21 @@ def act3_full_pipeline(
     skip_docker: bool,
     intake=None,
     terse: bool = False,
-) -> None:
+    work_dir: Path | None = None,
+) -> bool:
     """
     Narrates the same sequence orchestrator.run_pipeline() runs in one call —
     calling each real step function directly so it can be explained live,
     instead of hiding it all behind one black-box call.
+
+    work_dir: if given, use this fixed directory as the working copy instead
+    of a fresh random tempdir, and reuse it as-is if it already exists.
+    This is what makes the ASK/QUESTIONS.md round trip demonstrable across
+    two separate invocations — a random tempdir would lose the author's
+    edited answers between runs (see --work-dir in main()).
+
+    Returns True if this run halted waiting on author input (QUESTIONS.md),
+    else False.
     """
     import shutil
     import tempfile
@@ -166,18 +177,34 @@ def act3_full_pipeline(
                         "before any file is opened")
     if intake is not None and intake.restricted_data:
         print("  restricted: True (author confirmed via intake questionnaire)")
-        return
+        return False
 
     restricted = check_restricted(PROJECT)
     print(f"  restricted: {restricted.is_restricted}")
     if restricted.is_restricted:
         print(f"  reason: {restricted.reason}")
-        return
+        return False
 
-    tmpdir = Path(tempfile.mkdtemp(prefix="dr_"))
-    working_copy = tmpdir / PROJECT.name
-    shutil.copytree(PROJECT, working_copy)
-    print(f"  working copy: {working_copy}  (original project untouched)")
+    if work_dir is not None:
+        working_copy = work_dir.resolve()
+        if working_copy.exists():
+            print(f"  working copy: {working_copy}  (reusing — QUESTIONS.md answers, if any, are preserved)")
+        else:
+            working_copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(PROJECT, working_copy)
+            print(f"  working copy: {working_copy}  (original project untouched)")
+    else:
+        tmpdir = Path(tempfile.mkdtemp(prefix="dr_"))
+        working_copy = tmpdir / PROJECT.name
+        shutil.copytree(PROJECT, working_copy)
+        print(f"  working copy: {working_copy}  (original project untouched)")
+
+    # Cache the intake answers inside the working copy so a later run can
+    # resume at this exact path (via --work-dir) without re-prompting ACT 1
+    # — see the matching read in main(). Written unconditionally: cheap,
+    # and keeps the cache in sync if intake somehow differs from last time.
+    if intake is not None:
+        (working_copy / "_intake_demo_cache.json").write_text(intake.model_dump_json(indent=2))
 
     # GRAPH
     graph = build_graph(working_copy)
@@ -233,7 +260,7 @@ def act3_full_pipeline(
     if needs_input:
         print("  -> QUESTIONS.md written; pipeline would halt here for a real package")
         deliver_on_halt(working_copy, graph, env_spec, "ASK needs author input", qa=qa)
-        return
+        return True
 
     # FIX (deterministic)
     fix_result, graph = run_fix_loop(working_copy, graph, env_spec)
@@ -280,7 +307,7 @@ def act3_full_pipeline(
         if not native_run.success:
             print("\nPipeline error: native run failed even after LLM fix loop")
             deliver_on_halt(working_copy, graph, env_spec, "native run failed even after LLM fix loop", qa=qa)
-            return
+            return False
 
     # VALIDATE (native)
     validation = validate_outputs(working_copy, graph)
@@ -313,7 +340,7 @@ def act3_full_pipeline(
         show_file(deliver.readme_path, label="AGENT_README.md (generated)")
 
     if skip_docker:
-        return
+        return False
 
     # DOCKER
     if not terse:
@@ -336,6 +363,8 @@ def act3_full_pipeline(
     if docker_fix.error:
         print(f"  error: {docker_fix.error}")
 
+    return False
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the DeadReckoning presentation demo.")
@@ -352,6 +381,15 @@ def main() -> None:
     parser.add_argument("--pause", action="store_true",
                          help="Wait for Enter before each pipeline step (in addition to the "
                               "existing between-act pauses) — for presenting live")
+    parser.add_argument("--work-dir", metavar="PATH",
+                         help="Use this fixed directory as the working copy instead of a "
+                              "fresh random tempdir. Run once to get QUESTIONS.md written "
+                              "here and the pipeline halted; edit the '> Answer:' lines; "
+                              "run again with the same --work-dir to see ASK read those "
+                              "answers and the pipeline continue past FIX/RUN/LLM-FIX. "
+                              "Intake answers (paper/code/data locations, etc.) from the "
+                              "first run are cached next to --work-dir and reused — you "
+                              "won't be asked them again on the second run.")
     args = parser.parse_args()
 
     global _PAUSE
@@ -362,11 +400,33 @@ def main() -> None:
         print("Falling back to --skip-docker for this run.\n")
         args.skip_docker = True
 
-    intake = act1_intake_lie(interactive=not args.non_interactive, scripted=args.non_interactive)
+    work_dir = Path(args.work_dir) if args.work_dir else None
+    # Cached *inside* work_dir once it exists (written by act3, below) —
+    # not keyed on whether --work-dir was passed on the run that created
+    # it. That way pointing --work-dir at a tempdir path printed by an
+    # earlier plain (no --work-dir) run still finds the cache: resuming
+    # only requires that work_dir already exists and holds this file, not
+    # that it was created via --work-dir in the first place.
+    intake_cache = work_dir / "_intake_demo_cache.json" if work_dir else None
+
+    if intake_cache is not None and intake_cache.exists():
+        from deadreckoning.models import IntakeResult
+        intake = IntakeResult.model_validate_json(intake_cache.read_text())
+        print(f">>> Reusing intake answers from {intake_cache} (answered on an earlier run)")
+    else:
+        intake = act1_intake_lie(interactive=not args.non_interactive, scripted=args.non_interactive)
     act2_pipeline_catches_it(intake)
     if not args.non_interactive:
         pause()
-    act3_full_pipeline(args.stata_image, args.stata_license, args.skip_docker, intake=intake, terse=args.terse)
+    halted_for_input = act3_full_pipeline(args.stata_image, args.stata_license, args.skip_docker,
+                                           intake=intake, terse=args.terse, work_dir=work_dir)
+
+    if work_dir is not None and halted_for_input:
+        print(f"\n>>> Edit the '> Answer:' lines in {work_dir / 'QUESTIONS.md'},")
+        print(f">>> then run this exact command again to see ASK read them back:")
+        print(f"    uv run python3 {Path(__file__).name} --work-dir {args.work_dir} "
+              f"{'--non-interactive ' if args.non_interactive else ''}"
+              f"{'--skip-docker ' if args.skip_docker else ''}{'--terse' if args.terse else ''}")
 
 
 if __name__ == "__main__":

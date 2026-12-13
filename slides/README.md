@@ -6,8 +6,8 @@ profiles into two self-contained decks:
 
 | Profile | Output | What all five narrated demos do |
 |---|---|---|
-| `cast` *(default)* | `dead-reckoning-cast.html` | Play pre-recorded asciinema casts, embedded inline — no terminal, no network, no API key needed in the room |
-| `live` | `dead-reckoning-live.html` | Cue slide tells you to alt-tab to a real terminal and run the real pipeline live |
+| `cast` *(default)* | `_site/dead-reckoning.html` | Play pre-recorded asciinema casts, embedded inline — no terminal, no network, no API key needed in the room |
+| `live` | `_site-live/dead-reckoning.html` | Cue slide tells you to alt-tab to a real terminal and run the real pipeline live |
 
 All five demos (toy, bus, landuse, coauthor_drift, fanout) have both a
 live cue and a recorded cast — there is no live-only demo left in the
@@ -19,16 +19,35 @@ Stata install (same as demo 3) *and* a local Julia install (CSV.jl,
 DataFrames.jl) — the demo most likely to fail on an unfamiliar room's
 setup, and so the one where the recorded fallback matters most.
 
-## Rendering
+## Rendering and deploying
+
+Run everything from `slides/`.
+
+**Online (cast profile)** — renders with the default profile and pushes to
+the `gh-pages` branch. The repo is public, so watch the casts through for
+anything private first.
 
 ```bash
-cd slides
-quarto render dead-reckoning.qmd --profile cast -o dead-reckoning-cast.html
-quarto render dead-reckoning.qmd --profile live -o dead-reckoning-live.html --no-clean
+quarto publish gh-pages
 ```
 
-(`--no-clean` on the second call — otherwise Quarto's website build
-wipes `_site/` and deletes the first output.)
+**Live (talk day)** — render into a separate folder, because both profiles
+otherwise write to `_site/` and overwrite each other.
+
+```bash
+quarto render --profile live --output-dir _site-live
+open _site-live/dead-reckoning.html
+```
+
+Keep the whole `_site-live/` folder together: the HTML needs `site_libs/`
+and `img/` next to it.
+
+**Cast recorded by hand** (`asciinema rec` without `record-casts.sh`):
+generate the `.js` the deck loads, or the slide stays blank. For the toy demo:
+
+```bash
+uv run python3 make-cast-js.py offline-assets/casts/toy.cast CAST_TOY
+```
 
 ## Recording the casts (one-time, before a cast-profile talk)
 

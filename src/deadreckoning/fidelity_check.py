@@ -54,6 +54,9 @@ class FidelityCheckResult(BaseModel):
     attempted: bool = False
     reference_dirs: list[Path] = Field(default_factory=list)
     missing_reference_dirs: list[Path] = Field(default_factory=list)
+    # dirs inside the working copy: it is overwritten by the rerun, so
+    # comparing against it would compare the regenerated output to itself
+    self_reference_dirs: list[Path] = Field(default_factory=list)
     exhibits_checked: int = 0
     exhibits_without_reference: list[Path] = Field(default_factory=list)
     # basename -> every directory a hit was found in, when more than one
@@ -66,6 +69,7 @@ class FidelityCheckResult(BaseModel):
     def has_findings(self) -> bool:
         return bool(
             self.missing_reference_dirs
+            or self.self_reference_dirs
             or self.exhibits_without_reference
             or self.basename_collisions
             or self.mismatches
@@ -111,7 +115,9 @@ def _find_reference_files(basename: str, dirs: list[Path]) -> list[Path]:
 
 
 def run_fidelity_check_step(
-    working_copy: Path, intake: IntakeResult | None
+    working_copy: Path,
+    intake: IntakeResult | None,
+    project_root: Path | None = None,
 ) -> FidelityCheckResult:
     """
     Full FIDELITY step: if the author gave no reference_exhibit_dirs at
@@ -127,14 +133,29 @@ def run_fidelity_check_step(
         return FidelityCheckResult(attempted=False)
 
     graph = build_graph(working_copy)
+    # Relative paths are what the author means relative to THEIR project,
+    # not to the throwaway working copy the pipeline made of it.
     resolved_dirs, missing_dirs = _resolve_reference_dirs(
-        working_copy, intake.reference_exhibit_dirs
+        project_root or working_copy, intake.reference_exhibit_dirs
     )
+    # A reference "file" that IS the regenerated exhibit (e.g. the author
+    # typed `output/`, which resolves into the working copy the rerun just
+    # overwrote) can never mismatch — drop such dirs rather than report a
+    # reassuring "0 mismatches" for a comparison of a file with itself.
+    regenerated = {(working_copy / e.tex_path).resolve() for e in graph.sourced_exhibits}
+    self_dirs = [
+        d for d in resolved_dirs
+        if any(h.resolve() in regenerated
+               for e in graph.sourced_exhibits
+               for h in _find_reference_files(e.tex_path.name, [d]))
+    ]
+    resolved_dirs = [d for d in resolved_dirs if d not in self_dirs]
 
     result = FidelityCheckResult(
         attempted=True,
         reference_dirs=resolved_dirs,
         missing_reference_dirs=missing_dirs,
+        self_reference_dirs=self_dirs,
     )
 
     for exhibit in graph.sourced_exhibits:
@@ -167,6 +188,18 @@ def write_fidelity_report_file(working_copy: Path, result: FidelityCheckResult) 
     if result.missing_reference_dirs:
         lines.append("## Reference directories not found\n\n")
         for d in result.missing_reference_dirs:
+            lines.append(f"- `{d}`\n")
+        lines.append("\n")
+
+    if result.self_reference_dirs:
+        lines.append("## Reference directories that are the project's own output (ignored)\n\n")
+        lines.append(
+            "These contain the project's own regenerated exhibits (the rerun "
+            "overwrote them) — comparing against them would compare the "
+            "regenerated exhibits to themselves. Give the absolute path "
+            "of the folder holding the files from your accepted paper.\n\n"
+        )
+        for d in result.self_reference_dirs:
             lines.append(f"- `{d}`\n")
         lines.append("\n")
 

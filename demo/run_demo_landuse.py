@@ -7,7 +7,7 @@ Usage:
     python3 demo/run_demo_landuse.py --terse   # one line per step
 
 Narrates the pipeline step by step on a slice of a real, published,
-own-authored replication package — Oswald, *Land Use, Structural Change
+own-authored replication package — Coeurdacier, Oswald and Teignier, *Land Use, Structural Change
 and Urban Expansion* (REStud), github.com/floswald/LandUse-REStud, data
 on Zenodo. The full package is Julia + R + Stata across many real-world
 data sources (GHS, Copernicus CLC, INSEE, Schauberger yields, Shlomo
@@ -85,7 +85,7 @@ def main(terse: bool = False) -> None:
 
     master_script = "code/stata/figure1.do"
 
-    banner("A real replication package: LandUse (Oswald, REStud)")
+    banner("A real replication package: LandUse (Coeurdacier, Oswald and Teignier, REStud)")
     print("code/stata/figure1.do reads FRA_base.dta via a project-relative path:")
     print('  use "data/raw/FRA_base.dta", clear')
     print("(real French land-use/employment shares, 1806-2018 — produces the")

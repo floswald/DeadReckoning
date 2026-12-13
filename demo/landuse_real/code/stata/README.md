@@ -3,7 +3,7 @@
 One-script, one-data-file slice of a real published replication package,
 extracted for a DeadReckoning presentation demo.
 
-Source: Oswald, *Land Use, Structural Change and Urban Expansion*, REStud
+Source: Coeurdacier, Oswald and Teignier, *Land Use, Structural Change and Urban Expansion*, REStud
 (github.com/floswald/LandUse-REStud, data on Zenodo). The full package is
 Julia + R + Stata across many real-world data sources (GHS, Copernicus
 CLC, INSEE, Schauberger yields, Shlomo Angel, IGN, CASD-cleared

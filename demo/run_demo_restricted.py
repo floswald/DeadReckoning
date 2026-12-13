@@ -9,7 +9,7 @@ Usage:
 
 A tiny, fully made-up household-income survey: `output/table1.tex` and
 `paper.pdf` are checked in ahead of time with the correct numbers —
-"already published," so the audience can see the real compiled paper
+"conditionally accepted," so the audience can see the real compiled paper
 before any of this runs. `code/analysis.py` reads
 `data/survey_confidential.csv` and reproduces that same table. The
 filename alone ("confidential") trips DETECT's filename heuristic — no
