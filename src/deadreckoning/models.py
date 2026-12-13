@@ -195,6 +195,15 @@ class EnvSpec(BaseModel):
     compile_command: Optional[str] = None  # Fortran/C/C++: exact compile (+ run) command
                                             # — cannot be inferred when no build script
                                             # exists; author-supplied, see compile_check.py
+    additional: list["EnvSpec"] = Field(default_factory=list)
+                                            # other languages found in the same project
+                                            # (this spec is the primary one); each has
+                                            # its own lockfile/snapshot evidence
+
+    @property
+    def languages(self) -> list[str]:
+        """Primary language first, then every additional one found."""
+        return [self.language] + [e.language for e in self.additional]
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +269,7 @@ class IntakeResult(BaseModel):
     """Author-supplied context collected before the pipeline touches the disk."""
     paper_tex_path: Optional[str] = None        # §3 item 1 — relative or absolute
     code_root: Optional[str] = None             # §3 item 2
-    data_root: Optional[str] = None             # §3 item 2
+    data_roots: list[str] = Field(default_factory=list)   # §3 item 2 — one or more locations
     master_script: Optional[str] = None         # entry point that runs the full analysis
     # Directory/directories (one or more) holding the output exhibits as they
     # stood when the paper was accepted — the reference FIDELITY compares

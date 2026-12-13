@@ -182,3 +182,35 @@ def test_orchestrator_populates_fidelity_check_on_real_run(tmp_path):
     assert result.fidelity_check.attempted is True
     assert result.fidelity_check.exhibits_checked >= 1
     assert (result.working_copy / "FIDELITY-REPORT.md").exists()
+
+
+@pytest.mark.parametrize("raw", ["output", "output/", "."])
+def test_reference_dir_inside_project_is_ignored(tmp_path, raw):
+    """Typing `output/` at intake resolves into the working copy, which the
+    rerun overwrote — a self-comparison that can never mismatch."""
+    _write_project(tmp_path, table_content="regenerated content")
+    intake = IntakeResult(reference_exhibit_dirs=[raw])
+    result = run_fidelity_check_step(tmp_path, intake)
+
+    assert result.self_reference_dirs
+    assert result.reference_dirs == []
+    assert result.exhibits_checked == 0
+    assert result.has_findings is True
+    assert "own output" in (tmp_path / "FIDELITY-REPORT.md").read_text()
+
+
+def test_relative_reference_dir_resolved_against_original_project(tmp_path):
+    """`output/` typed at intake means the author's own project folder, not
+    the temp working copy: the original's (published) Table1 is compared
+    against the regenerated one in the copy."""
+    project = tmp_path / "orig"
+    copy = tmp_path / "copy"
+    _write_project(project, table_content="published content")
+    _write_project(copy, table_content="regenerated content")
+
+    intake = IntakeResult(reference_exhibit_dirs=["output"])
+    result = run_fidelity_check_step(copy, intake, project_root=project)
+
+    assert result.exhibits_checked == 1
+    assert len(result.mismatches) == 1
+    assert result.self_reference_dirs == []

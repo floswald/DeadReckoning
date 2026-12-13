@@ -205,19 +205,18 @@ def generate_readme(
     h(2, "Computational Requirements")
     h(3, "Software Requirements")
 
-    lang = env_spec.language
-    ver = env_spec.language_version or "[version — TODO]"
-    li(f"{lang} {ver}")
-
-    if env_spec.packages:
-        for pkg in env_spec.packages[:30]:  # cap at 30 to keep README readable
+    for spec in [env_spec, *env_spec.additional]:
+        li(f"{spec.language} {spec.language_version or '[version — TODO]'}")
+        for pkg in spec.packages[:30]:  # cap at 30 to keep README readable
             ver_str = f" ({pkg.version})" if pkg.version else ""
             li(f"  - {pkg.name}{ver_str}")
-        if len(env_spec.packages) > 30:
+        if len(spec.packages) > 30:
             lines.append(
-                f"  - ... and {len(env_spec.packages) - 30} more "
+                f"  - ... and {len(spec.packages) - 30} more "
                 f"(see lockfile for complete list)\n"
             )
+    lang = env_spec.language
+    ver = env_spec.language_version or "[version — TODO]"
     lines.append("\n")
 
     if env_spec.snapshot_date:

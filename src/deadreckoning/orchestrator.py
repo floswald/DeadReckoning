@@ -343,7 +343,7 @@ def run_pipeline(
     # FIDELITY: compare regenerated exhibits against author-supplied
     # reference directories, if any were given at intake; write
     # FIDELITY-REPORT.md (non-blocking). See README §11.
-    result.fidelity_check = run_fidelity_check_step(working_copy, result.intake)
+    result.fidelity_check = run_fidelity_check_step(working_copy, result.intake, project_root=project_root)
 
     if skip_docker:
         return result
