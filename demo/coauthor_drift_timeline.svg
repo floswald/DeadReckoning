@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="604.0" viewBox="0 0 1080 604.0" style="max-width:100%;height:auto;display:block;margin:0 auto;">
+<rect x="0" y="0" width="1080" height="604.0" fill="white"/>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#222222"/></marker>
+<marker id="arrow-merge-a1" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#3d8bfe"/></marker>
+<marker id="arrow-merge-a2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#ff0303"/></marker>
+</defs>
+<text x="405.0" y="20" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#3d8bfe">Author 1</text>
+<rect x="190" y="28" width="430" height="3" rx="1.5" fill="#3d8bfe"/>
+<text x="855.0" y="20" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#ff0303">Author 2</text>
+<rect x="640" y="28" width="430" height="3" rx="1.5" fill="#ff0303"/>
+<line x1="150" y1="42" x2="150" y2="577" stroke="#222222" stroke-width="3" marker-end="url(#arrow)"/>
+<line x1="143.0" y1="54" x2="157.0" y2="54" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="58" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2024-01-08</text>
+<line x1="150" y1="54" x2="190" y2="54" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="190" y="37.5" width="430" height="33" fill="#d9e5f5"/>
+<rect x="190" y="37.5" width="7" height="33" fill="#3d8bfe"/>
+<text x="209" y="60.0" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">clean.R run -> panel.csv</text>
+<line x1="143.0" y1="147" x2="157.0" y2="147" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="151" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2024-01-10</text>
+<line x1="150" y1="147" x2="640" y2="147" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="640" y="130.5" width="430" height="33" fill="#ebbcbcbd"/>
+<rect x="640" y="130.5" width="7" height="33" fill="#ff0303"/>
+<text x="659" y="153.0" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">export.do (Stata 12) -> csv v1</text>
+<line x1="143.0" y1="251" x2="157.0" y2="251" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="255" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2024-01-12</text>
+<line x1="150" y1="251" x2="190" y2="251" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="190" y="224.0" width="430" height="54" fill="#d9e5f5"/>
+<rect x="190" y="224.0" width="7" height="54" fill="#3d8bfe"/>
+<text x="209" y="246.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">combine.jl run #1</text>
+<text x="209" y="267.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="400" fill="#111111">panel.csv + csv v1 -> Table 3 (v1)</text>
+<path d="M 620 54 L 630.0 54 L 630.0 245 L 620 245" fill="none" stroke="#3d8bfe" stroke-width="1.75" stroke-dasharray="4,3" marker-end="url(#arrow-merge-a1)"/>
+<path d="M 640 147 L 630.0 147 L 630.0 257 L 620 257" fill="none" stroke="#ff0303" stroke-width="1.75" stroke-dasharray="4,3" marker-end="url(#arrow-merge-a2)"/>
+<line x1="143.0" y1="365" x2="157.0" y2="365" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="369" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2024-03-05</text>
+<line x1="150" y1="365" x2="640" y2="365" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="640" y="338.0" width="430" height="54" fill="#7a2e2e"/>
+<rect x="640" y="338.0" width="7" height="54" fill="#ff0303"/>
+<text x="659" y="360.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff">Stata 18 rerun: csv overwritten (v2)</text>
+<text x="659" y="381.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="400" fill="#ffffff">combine.jl NOT rerun</text>
+<line x1="143.0" y1="434" x2="157.0" y2="434" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="438" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2025-05-20</text>
+<line x1="150" y1="434" x2="190" y2="434" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="190" y="417.5" width="880" height="33" fill="#f0f0f0"/>
+<rect x="190" y="417.5" width="7" height="16.5" fill="#3d8bfe"/>
+<rect x="190" y="434.0" width="7" height="16.5" fill="#ff0303"/>
+<text x="209" y="440.0" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">"Final" PDF sent to journal (still v1 Table 3)</text>
+<line x1="137" y1="407" x2="149" y2="391" stroke="#222222" stroke-width="2.5"/>
+<line x1="147" y1="407" x2="159" y2="391" stroke="#222222" stroke-width="2.5"/>
+<text x="174" y="404" font-family="Helvetica, Arial, sans-serif" font-size="16" font-style="italic" fill="#7a2e2e">~1.5 years, forgotten</text>
+<line x1="143.0" y1="493" x2="157.0" y2="493" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="497" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2025-06-01</text>
+<line x1="150" y1="493" x2="190" y2="493" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="190" y="476.5" width="880" height="33" fill="#f0f0f0"/>
+<rect x="190" y="476.5" width="7" height="16.5" fill="#3d8bfe"/>
+<rect x="190" y="493.0" width="7" height="16.5" fill="#ff0303"/>
+<text x="209" y="499.0" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">Paper accepted (still carries v1 numbers)</text>
+<line x1="143.0" y1="563" x2="157.0" y2="563" stroke="#222222" stroke-width="2.5"/>
+<text x="136" y="567" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#222222">2026 (today)</text>
+<line x1="150" y1="563" x2="190" y2="563" stroke="#222222" stroke-width="1.5" stroke-dasharray="3,3"/>
+<rect x="190" y="536.0" width="430" height="54" fill="#7a2e2e"/>
+<rect x="190" y="536.0" width="7" height="54" fill="#3d8bfe"/>
+<text x="209" y="558.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#ffffff">Author 1 reruns combine.jl with csv v2</text>
+<text x="209" y="579.5" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="400" fill="#ffffff">Table 3 no longer matches the PDF</text>
+</svg>
