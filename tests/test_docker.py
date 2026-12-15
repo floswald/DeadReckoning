@@ -55,18 +55,17 @@ def _r_spec(version="4.4.0", packages=None, snapshot_date="2024-01-01") -> EnvSp
         pin_method=PinMethod.ppm_snapshot,
         snapshot_date=snapshot_date,
         snapshot_url=f"https://packagemanager.posit.co/cran/{snapshot_date}",
-        confidence=0.9,
     )
 
 
 def _python_spec(version="3.11", packages=None) -> EnvSpec:
     pkgs = [PackageSpec(name=n, pin_method=PinMethod.pip_freeze) for n in (packages or [])]
-    return EnvSpec(language="Python", language_version=version, packages=pkgs, confidence=0.8)
+    return EnvSpec(language="Python", language_version=version, packages=pkgs)
 
 
 def _julia_spec(version="1.10", packages=None) -> EnvSpec:
     pkgs = [PackageSpec(name=n) for n in (packages or [])]
-    return EnvSpec(language="Julia", language_version=version, packages=pkgs, confidence=0.8)
+    return EnvSpec(language="Julia", language_version=version, packages=pkgs)
 
 
 # ---------------------------------------------------------------------------
@@ -168,21 +167,21 @@ def test_julia_dockerfile_pkg_add():
 
 
 def test_stata_dockerfile_is_unsupported():
-    spec = EnvSpec(language="Stata", confidence=0.4)
+    spec = EnvSpec(language="Stata")
     df = generate_dockerfile(spec)
     assert "proprietary" in df.lower() or "#" in df
     assert "COPY" not in df
 
 
 def test_matlab_dockerfile_is_unsupported():
-    spec = EnvSpec(language="MATLAB", confidence=0.25)
+    spec = EnvSpec(language="MATLAB")
     df = generate_dockerfile(spec)
     assert "mathworks" in df.lower() or "proprietary" in df.lower()
     assert "COPY" not in df
 
 
 def test_stata_dockerfile_with_image_uses_from():
-    spec = EnvSpec(language="Stata", confidence=0.4, stata_image="dataeditors/stata18_5-mp:2025-02-26")
+    spec = EnvSpec(language="Stata", stata_image="dataeditors/stata18_5-mp:2025-02-26")
     df = generate_dockerfile(spec)
     assert "FROM" in df
     assert "dataeditors/stata18_5-mp:2025-02-26" in df
@@ -191,7 +190,7 @@ def test_stata_dockerfile_with_image_uses_from():
 
 
 def test_stata_run_command_mounts_license_readonly():
-    spec = EnvSpec(language="Stata", confidence=0.4, stata_image="dataeditors/stata18_5-mp:2025-02-26")
+    spec = EnvSpec(language="Stata", stata_image="dataeditors/stata18_5-mp:2025-02-26")
     cmd = _build_run_command(
         "dataeditors/stata18_5-mp:2025-02-26",
         Path("/project"),
@@ -205,7 +204,7 @@ def test_stata_run_command_mounts_license_readonly():
 
 
 def test_non_stata_run_command_ignores_license_arg():
-    spec = EnvSpec(language="R", confidence=0.9)
+    spec = EnvSpec(language="R")
     cmd = _build_run_command(
         "rocker/r-ver:4.4.0",
         Path("/project"),

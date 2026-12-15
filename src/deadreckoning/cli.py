@@ -181,7 +181,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     if env.snapshot_date:
         print(f"  {_OK} snapshot    : {env.snapshot_date}")
     print(f"  {_dim('packages')}   : {len(env.packages)}")
-    print(f"  {_dim('confidence')} : {env.confidence:.0%}")
+    print(f"  {_dim('versions')}   : {env.recorded_versions} of {len(env.packages)} package(s) have a version recorded on disk")
 
     print(f"\n  {_bold('Dependency graph')}")
     print(f"  exhibits : {len(graph.exhibits)}")

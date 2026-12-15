@@ -82,9 +82,10 @@ def test_capture_env_reads_description(tmp_path):
     assert any(p.name == "ggplot2" for p in spec.packages)
 
 
-def test_capture_env_description_confidence_above_inferred():
+def test_capture_env_description_lists_packages_without_versions():
     spec = capture_env(FIXTURE)
-    assert spec.confidence >= 0.5
+    assert spec.packages  # DESCRIPTION lists dependencies...
+    assert spec.recorded_versions == 0  # ...but not their versions
 
 
 def test_capture_env_description_pin_method():

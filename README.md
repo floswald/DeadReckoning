@@ -70,7 +70,7 @@ INTAKE → DETECT → GRAPH (+ COMPILE-CHECK, DATA-EXHIBIT-MAP, DATA-PROFILE) �
 | **INTAKE** | Short questionnaire: restricted data? where's the paper, code, data, reference exhibits? | No (every answer but the first is optional) | — |
 | **DETECT** | Filename-only restricted-data check, before any file is opened | No — a hit switches the run into restricted mode (LLM off), it no longer aborts | — |
 | **GRAPH** | Parse `paper.tex` + scripts into exhibits / data files / gaps | Partially (some gap kinds feed a blocking ASK question) | — (feeds `DATA-EXHIBIT-MAP.md`, written separately) |
-| **CAPTURE** | Infer every language / its packages / confidence from lockfiles or a static scan | No | — |
+| **CAPTURE** | Find every language and its packages, and read package versions from lockfiles where they exist | No | — |
 | **SCAN** | Extract external paths, secrets, and package refs from every script | No | — |
 | **RESOLVE** | Rewrite external/absolute paths to project-relative ones | No | — |
 | **ASK** | Surface gaps that need the author (with an optional, labeled LLM hint on some questions) | Yes, for 5 specific gap kinds (see below) | `QUESTIONS.md` |
@@ -125,11 +125,11 @@ Data-file *reads* (`read.csv`, `use`/`import delimited`, `read_csv`, `CSV.read`,
 
 #### CAPTURE — `capture.py`
 
-A lockfile-priority cascade, not inference-first: `renv.lock` → `Manifest.toml`/`Project.toml` → `environment.yml` → `requirements.txt` → `pyproject.toml` → (no lockfile, `.do` files present) `capture_stata_env()`, which gets the version by running `stata --version` against whatever binary `detect_stata()` finds on `PATH`, and the package list by statically scanning `.do` files for `ssc install`/`net install` lines (no live query of installed ado-files) → extension-based guess as a last resort. Every detector runs, not just the first match (`capture_all_envs()`): a project with `Manifest.toml` *and* `clean.R` reports Julia **and** R. The first match in the order above is the *primary* `EnvSpec`; the others hang off `EnvSpec.additional` (`EnvSpec.languages` lists them all), each with its own confidence and pin method. Julia's version is read from the Manifest's `julia_version`. Each source produces an `EnvSpec` with a `confidence` score — an explicit lockfile is high confidence, an extension-based guess is low.
+A lockfile-priority cascade, not inference-first: `renv.lock` → `Manifest.toml`/`Project.toml` → `environment.yml` → `requirements.txt` → `pyproject.toml` → (no lockfile, `.do` files present) `capture_stata_env()`, which gets the version by running `stata --version` against whatever binary `detect_stata()` finds on `PATH`, and the package list by statically scanning `.do` files for `ssc install`/`net install` lines (no live query of installed ado-files) → extension-based guess as a last resort. Every detector runs, not just the first match (`capture_all_envs()`): a project with `Manifest.toml` *and* `clean.R` reports Julia **and** R. The first match in the order above is the *primary* `EnvSpec`; the others hang off `EnvSpec.additional` (`EnvSpec.languages` lists them all), each with its own pin method. Julia's version is read from the Manifest's `julia_version`. There is no confidence score. The language is known from file extensions and lockfiles. What CAPTURE reports is the fact that matters for rebuilding the environment: where versions came from (`pin_method`) and how many packages have a version written on disk (`EnvSpec.recorded_versions`). A `requirements.txt` / `pyproject.toml` bound such as `numpy>=1.2` is currently stored as version `1.2`, so that count includes bounds, not only exact pins.
 
-- **Blocking:** no. Low confidence (below 0.5) is what triggers ASK's "when did you last run this?" question.
-- **Example (mixed):** `demo/coauthor_drift` → `languages found: Julia, R` — Julia 0.95 from its `Manifest.toml`, R 0.40 inferred from file dates.
-- **Example:** a project with `renv.lock` → exact pinned R package versions, confidence high, no question asked. A Stata-only project with no lockfile standard to read → confidence 0.30 (the actual value the rcpp_rng demo prints) → ASK raises `env_last_run_date`.
+- **Blocking:** no. When no package version is recorded on disk (`recorded_versions == 0`), ASK raises the "when did you last run this?" question, unless intake already gave a date.
+- **Example (mixed):** `demo/coauthor_drift` → `languages found: Julia, R`. Julia's versions come from its `Manifest.toml`. R has no lockfile, so no R versions are recorded and only a file date is available.
+- **Example:** a project with `renv.lock` → exact pinned R package versions, no question asked. A Stata-only project → Stata has no lockfile standard, so no versions are recorded (`ssc install` lines carry none) → ASK raises `env_last_run_date`.
 
 #### SCAN — `scan.py`
 
@@ -147,7 +147,7 @@ For every external path SCAN found, computes a project-relative target and does 
 
 #### ASK — `ask.py`
 
-A dict-driven map from `GapKind` to a question — no LLM anywhere in this step. Five gap kinds block the pipeline until answered: `exhibit_no_source_script`, `exhibit_missing_from_disk`, `exhibit_copied_but_no_source_script`, `input_missing_from_disk`, and `compiled_language_no_build_script`. Everything else (inline tables/statistics, the Stata/MATLAB license question, the low-confidence "when did you last run this" question) is surfaced but doesn't halt anything.
+A dict-driven map from `GapKind` to a question — no LLM anywhere in this step. Five gap kinds block the pipeline until answered: `exhibit_no_source_script`, `exhibit_missing_from_disk`, `exhibit_copied_but_no_source_script`, `input_missing_from_disk`, and `compiled_language_no_build_script`. Everything else (inline tables/statistics, the Stata/MATLAB license question, the "when did you last run this" question raised when no package versions are recorded on disk) is surfaced but doesn't halt anything.
 
 Some questions (an exhibit GRAPH could not trace) can carry a short, clearly labeled **hint** from `llm_gap_hints.py`: at most 3 sentences naming a plausible producing file, with a stated confidence — a lead to confirm, never an answer, and it never changes the graph or any file. The hint is skipped when there is no `ANTHROPIC_API_KEY` and unconditionally for restricted-data runs.
 

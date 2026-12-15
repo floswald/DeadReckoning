@@ -3,7 +3,7 @@
 Mixed Stata + Python package. Tests:
 - GRAPH step on a multi-language, multi-script package
 - Exhibit extraction from a deeply-structured LaTeX source (code/tex/)
-- Stata language detection + low-confidence env capture (no lockfile)
+- Stata language detection + env capture with no recorded versions (no lockfile)
 - Python package detection from .py scripts (geopandas, pandas, etc.)
 - All exhibits flagged as missing-from-disk (code-only fixture, no outputs)
 """
@@ -154,7 +154,7 @@ def test_scan_no_dangerous_secrets():
 
 
 # ---------------------------------------------------------------------------
-# CAPTURE step — Stata language detection, low confidence
+# CAPTURE step — Stata language detection, no recorded versions
 # ---------------------------------------------------------------------------
 
 
@@ -163,10 +163,10 @@ def test_capture_detects_stata():
     assert spec.language.upper() == "STATA"
 
 
-def test_capture_low_confidence_no_lockfile():
-    """No Stata lockfile equivalent → low confidence."""
+def test_capture_no_versions_no_lockfile():
+    """No Stata lockfile equivalent → no package versions recorded."""
     spec = capture_env(FIXTURE)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 def test_capture_returns_env_spec():

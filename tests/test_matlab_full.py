@@ -75,9 +75,9 @@ def test_capture_matlab_language():
     assert spec.pin_method == PinMethod.inferred_from_date
 
 
-def test_capture_matlab_low_confidence():
+def test_capture_matlab_no_versions():
     spec = capture_env(FIXTURE)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 def test_capture_matlab_has_date(tmp_path):

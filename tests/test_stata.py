@@ -124,10 +124,10 @@ def test_capture_stata_ignores_commented_ssc(tmp_path):
     assert "reghdfe" in names
 
 
-def test_capture_stata_low_confidence(tmp_path):
+def test_capture_stata_no_versions(tmp_path):
     (tmp_path / "analysis.do").write_text("sysuse auto, clear\n")
     spec = capture_stata_env(tmp_path)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 def test_capture_env_dispatches_to_stata():

@@ -153,8 +153,8 @@ def test_julia_capture_language(julia_env):
     assert julia_env.language == "Julia"
 
 
-def test_julia_capture_confidence(julia_env):
-    assert julia_env.confidence >= 0.9
+def test_julia_capture_records_versions(julia_env):
+    assert julia_env.recorded_versions > 0
 
 
 def test_julia_capture_pin_method(julia_env):
@@ -220,9 +220,9 @@ def test_r_capture_language():
 
 
 @_skip_r
-def test_r_capture_confidence():
+def test_r_capture_records_versions():
     spec = capture_env(_root() / "code" / "LandUseR")
-    assert spec.confidence >= 0.9
+    assert spec.recorded_versions > 0  # versions read from a lockfile
 
 
 @_skip_r
