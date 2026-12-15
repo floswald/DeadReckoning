@@ -166,6 +166,8 @@ Exactly **one** fix kind exists here: `script_writes_wrong_path` → `fix_write_
 
 The check is an allowlist, so anything it doesn't recognise is refused. A refused fix leaves the script untouched and the `script_writes_wrong_path` gap open (it doesn't block the run), and `AGENT_REPORT.md` lists it under "Not applied". The loop then moves on to the next gap. `max_iterations` (10) counts applied fixes only.
 
+LLM-FIX is guarded too. Wrong-path gaps on runtime-built writes are left out of what the LLM sees. Its `rewrite_path` action refuses a string that is a fragment of a built path (template characters, string prefix, operator, or inside a path builder), but still rewrites plain reads and assignments. An approved fix that can't be applied stops the loop as *not* converged rather than reporting success.
+
 - **Blocking:** no — this step is the fix, not a gate.
 - **Example:** script writes `output/table1.tex`; `.tex` expects `output/Table1.tex` → one `fix_write_path` action, string-replaced in the script, no author input and no LLM call needed.
 

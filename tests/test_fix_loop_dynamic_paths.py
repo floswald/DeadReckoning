@@ -219,3 +219,87 @@ def test_all_literal_here_join_is_exact_match_no_gap(tmp_path):
     ex = next(e for e in graph.exhibits if e.tex_path.name == "H1.pdf")
     assert ex.source is not None and not ex.path_mismatch
     assert not [g for g in graph.gaps if g.exhibit == ex.tex_path]
+
+
+# ---------------------------------------------------------------------------
+# LLM-FIX must not undo the guard by another route
+# ---------------------------------------------------------------------------
+
+from unittest.mock import MagicMock  # noqa: E402
+
+from deadreckoning.fix_loop import apply_fix, is_runtime_built_write, run_llm_fix_loop  # noqa: E402
+from deadreckoning.llm_dispatcher import LLMDispatcher  # noqa: E402
+
+
+def test_llm_rewrite_path_refuses_runtime_built_fragment(tmp_path):
+    """For every wrong-path gap GRAPH reports on a dynamic case, an LLM
+    `rewrite_path` using the exact literal GRAPH captured must be refused."""
+    _make_project(tmp_path, DYNAMIC_CASES)
+    graph = build_graph(tmp_path)
+    by_ex = {e.tex_path: e for e in graph.exhibits}
+    gaps = [g for g in graph.gaps if g.kind == GapKind.script_writes_wrong_path]
+    assert len(gaps) >= 13
+    for g in gaps:
+        src = by_ex[g.exhibit].source
+        old = str(src.written_path)
+        before = src.script.read_text()
+        if src.script.name != "f.do":  # f.do is unquoted Stata: never matchable
+            assert f'"{old}"' in before or f"'{old}'" in before, old  # literal really present
+        action = FixAction(kind="rewrite_path", script=src.script,
+                           old_path=old, new_path=str(g.exhibit))
+        assert not apply_fix(tmp_path, action), old
+        assert src.script.read_text() == before
+
+
+@pytest.mark.parametrize("src,old,name", [
+    ('df <- read.csv("/Users/jane/Dropbox/x.csv")\n', "/Users/jane/Dropbox/x.csv", "r.R"),
+    ('root <- "/Users/jane/Dropbox/paper"\n', "/Users/jane/Dropbox/paper", "r.R"),
+    ('df = pd.read_csv("/Users/jane/x.csv")\n', "/Users/jane/x.csv", "p.py"),
+    ('use "/Users/jane/x.dta", clear\n', "/Users/jane/x.dta", "s.do"),
+])
+def test_llm_rewrite_path_still_rewrites_plain_literals(tmp_path, src, old, name):
+    (tmp_path / name).write_text(src)
+    action = FixAction(kind="rewrite_path", script=Path(name), old_path=old, new_path="data/x")
+    assert apply_fix(tmp_path, action)
+    assert '"data/x"' in (tmp_path / name).read_text()
+
+
+def test_is_runtime_built_write_flags_dynamic_not_genuine(tmp_path):
+    genuine = ("g.R", 'ggsave("figG.pdf", p)\n', ["figG.pdf"])
+    _make_project(tmp_path, DYNAMIC_CASES, extra_scripts=[genuine])
+    graph = build_graph(tmp_path)
+    wrong = {str(g.exhibit): g for g in graph.gaps if g.kind == GapKind.script_writes_wrong_path}
+    assert not is_runtime_built_write(wrong.pop("output/figures/figG.pdf"), graph)
+    assert wrong  # every remaining one is a dynamic case
+    for ex, gap in wrong.items():
+        assert is_runtime_built_write(gap, graph), ex
+
+
+def test_llm_dispatcher_does_not_see_runtime_built_gaps(tmp_path):
+    """Only dynamic wrong-path gaps open, no stderr → LLM is never called."""
+    _make_project(tmp_path, [c for c in DYNAMIC_CASES if c[0] != "e.R"])  # e.R → no_source gap
+    graph = build_graph(tmp_path)
+    assert graph.gaps and all(g.kind == GapKind.script_writes_wrong_path for g in graph.gaps)
+    client = MagicMock()
+    d = LLMDispatcher(client=client)
+    from deadreckoning.fix_loop import FixContext
+    assert d.next_fix(graph.gaps, FixContext(working_copy=tmp_path, graph=graph)) is None
+    client.messages.create.assert_not_called()
+
+
+def test_llm_fix_loop_unapplied_approved_fix_is_not_success(tmp_path):
+    """An approved fix that changes nothing must not report converged."""
+    _make_project(tmp_path, DYNAMIC_CASES)
+    action = FixAction(kind="fix_write_path", script=Path("code/a.R"),
+                       old_path="figA.pdf", new_path="output/figures/figA.pdf")
+
+    class OneShot:
+        def next_fix(self, gaps, context):
+            return action
+
+    result, _ = run_llm_fix_loop(tmp_path, build_graph(tmp_path), dispatcher=OneShot(),
+                                 approve_fn=lambda a: True)
+    assert not result.converged
+    assert result.skipped_fixes == [action]
+    assert result.error and "could not be applied" in result.error
+    assert (tmp_path / "code" / "a.R").read_text() == DYNAMIC_CASES[0][1]

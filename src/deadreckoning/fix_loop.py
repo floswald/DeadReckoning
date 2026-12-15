@@ -140,26 +140,59 @@ def _is_writer_call(name: Optional[str]) -> bool:
     return name in _WRITER_CALLS or name.split(".")[-1] in _WRITER_CALLS
 
 
-def is_safe_literal_rewrite(text: str, old: str, stata: bool = False) -> bool:
+# Calls that assemble a path from pieces. A literal inside one is a fragment,
+# never the full path. Used by the looser `require_writer=False` mode.
+_PATH_BUILDER_CALLS = frozenset({
+    "file.path", "here", "paste", "paste0", "sprintf", "glue", "str_glue",
+    "format", "join", "Path", "PurePath", "joinpath", "fullfile", "string",
+    "normpath", "abspath", "expanduser", "strcat", "fmt",
+})
+
+
+def _is_builder_call(name: Optional[str]) -> bool:
+    if not name:
+        return False
+    name = name.split("::")[-1]
+    return name in _PATH_BUILDER_CALLS or name.split(".")[-1] in _PATH_BUILDER_CALLS
+
+
+def is_safe_literal_rewrite(
+    text: str, old: str, stata: bool = False, require_writer: bool = True,
+) -> bool:
     """True only if replacing every quoted `old` in `text` swaps a complete,
-    literal output path — not a fragment of a path assembled at runtime.
+    literal path — not a fragment of a path assembled at runtime.
 
     Refuses (fail closed) when the literal is a template ($, `, {}, %), has a
     string prefix (f"", r"", raw""), is joined to anything by an operator or
     juxtaposition (`OUT + "x"`, `OUT * "x"`, `[d 'x']`, `"%s" % d`), or sits
-    inside a call that is not a known writer (file.path, joinpath, fullfile,
-    os.path.join, sprintf, paste0, Path, ...). At least one occurrence must
-    be the direct path argument of a known writer (or, for Stata, follow
-    `graph export` / `using` / `save`)."""
+    inside a path builder (file.path, joinpath, fullfile, os.path.join,
+    sprintf, paste0, Path, ...).
+
+    `require_writer=True` (output paths, `fix_write_path`): stricter
+    allowlist — every occurrence must be a whole argument of a known writer
+    call (or, for Stata, follow `graph export` / `using` / `save`).
+    `require_writer=False` (`rewrite_path`, which also targets reads and
+    plain assignments like `root <- "/Users/..."`): only the template /
+    prefix / operator / builder refusals apply."""
     if _TEMPLATE_CHARS_RE.search(old):
         return False
     pattern = re.compile(r'(["\'])' + re.escape(old) + r"\1")
     writer_hit = False
+    found = False
     for m in pattern.finditer(text):
+        found = True
         if m.start() > 0 and (text[m.start() - 1].isalnum() or text[m.start() - 1] == "_"):
             return False  # string prefix: f"...", r"...", raw"..."
         pre = text[: m.start()].rstrip()
         post = text[m.end():].lstrip()
+        if not require_writer:
+            if _is_builder_call(_enclosing_call_name(text, m.start())):
+                return False
+            if (pre and pre[-1] in "+*/%") or (post and post[0] in "+*/%"):
+                return False
+            if not stata and pre and (pre[-1].isalnum() or pre[-1] in "_])'\""):
+                return False  # juxtaposition: MATLAB [d 'x'], Julia d"x"
+            continue
         if stata:
             rest = text[m.end():].lstrip(" \t")
             if _STATA_WRITE_PREFIX_RE.search(pre) and (not rest or rest[0] in ",\r\n"):
@@ -174,7 +207,29 @@ def is_safe_literal_rewrite(text: str, old: str, stata: bool = False) -> bool:
             writer_hit = True
         else:
             return False
-    return writer_hit
+    return writer_hit if require_writer else found
+
+
+def is_runtime_built_write(gap: Gap, graph: DependencyGraph) -> bool:
+    """True for a `script_writes_wrong_path` gap whose captured write path is
+    not a plain literal write argument — i.e. the script may well already
+    write the right file via a path built at runtime. Such a gap is for the
+    author to check, not for any dispatcher (deterministic or LLM) to fix."""
+    if gap.kind != GapKind.script_writes_wrong_path or gap.exhibit is None:
+        return False
+    rec = next((e for e in graph.exhibits if e.tex_path == gap.exhibit and e.source), None)
+    if rec is None:
+        return False
+    script = rec.source.script
+    if not script.is_absolute():
+        script = graph.project_root / script
+    try:
+        text = script.read_text(errors="replace")
+    except OSError:
+        return False
+    return not is_safe_literal_rewrite(
+        text, str(rec.source.written_path), stata=script.suffix.lower() == ".do",
+    )
 
 
 def fix_write_path(working_copy: Path, action: FixAction) -> bool:
@@ -216,13 +271,19 @@ def install_package(env_spec: Optional[EnvSpec], action: FixAction) -> bool:
 
 
 def rewrite_path(working_copy: Path, action: FixAction) -> bool:
-    """Rewrite one quoted path string in a script."""
+    """Rewrite one quoted path string in a script. Refuses when the string
+    is a fragment of a runtime-built path (see `is_safe_literal_rewrite`,
+    `require_writer=False`)."""
     if not action.script or not action.old_path or not action.new_path:
         return False
     path = _script_abs(working_copy, action.script)
     if not path.exists():
         return False
     text = path.read_text(errors="replace")
+    if not is_safe_literal_rewrite(
+        text, action.old_path, stata=path.suffix.lower() == ".do", require_writer=False,
+    ):
+        return False
     new_text, count = _rewrite_quoted(text, action.old_path, action.new_path)
     if not count:
         return False
@@ -470,7 +531,11 @@ def run_llm_fix_loop(
 
         applied = apply_fix(working_copy, action, env_spec)
         if not applied:
-            result.converged = True
+            # Stop (the LLM dispatcher is unbounded and non-deterministic, so
+            # no `continue` here) — but don't report an approved fix that
+            # changed nothing as success.
+            result.skipped_fixes.append(action)
+            result.error = "Approved fix could not be applied (unsafe or no match); stopped"
             break
 
         result.fixes_applied.append(action)
