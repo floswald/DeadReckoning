@@ -428,5 +428,4 @@ def capture_stata_env(project_root: Path) -> EnvSpec:
         language_version=version,
         packages=packages,
         pin_method=PinMethod.unknown,
-        confidence=0.3,  # no lockfile → always low confidence
     )

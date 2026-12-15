@@ -70,7 +70,6 @@ def _r_env(ver: str = "4.4.0") -> EnvSpec:
                   PackageSpec(name="renv", version="1.0.3")],
         pin_method=PinMethod.lockfile,
         snapshot_date="2024-03-01",
-        confidence=0.95,
     )
 
 
@@ -307,7 +306,7 @@ def test_readme_matlab_run_command_no_trailing_paren(tmp_path):
     src = ScriptWritesExhibit(script=script, write_call="saveas", line=1, written_path=exhibit)
     ex = Exhibit(tex_path=exhibit, exists_on_disk=True, source=src)
     graph = DependencyGraph(project_root=tmp_path, exhibits=[ex], script_order=[script])
-    env = EnvSpec(language="MATLAB", language_version="R2023a", confidence=0.8)
+    env = EnvSpec(language="MATLAB", language_version="R2023a")
     text = generate_readme(graph, env)
     assert "run('code/run.m')\"`" in text
 
@@ -318,7 +317,7 @@ def test_readme_python_command_for_python(tmp_path):
     src = ScriptWritesExhibit(script=script, write_call="savefig", line=1, written_path=exhibit)
     ex = Exhibit(tex_path=exhibit, exists_on_disk=True, source=src)
     graph = DependencyGraph(project_root=tmp_path, exhibits=[ex], script_order=[script])
-    env = EnvSpec(language="Python", language_version="3.11", confidence=0.8)
+    env = EnvSpec(language="Python", language_version="3.11")
     text = generate_readme(graph, env)
     assert "python" in text.lower()
 
@@ -332,7 +331,7 @@ def test_readme_snapshot_date_shown(tmp_path):
 
 def test_readme_truncates_long_package_list(tmp_path):
     pkgs = [PackageSpec(name=f"pkg{i}", version="1.0") for i in range(40)]
-    env = EnvSpec(language="R", packages=pkgs, confidence=0.8)
+    env = EnvSpec(language="R", packages=pkgs)
     graph = _empty_graph(tmp_path)
     text = generate_readme(graph, env)
     assert "more" in text  # truncation notice
@@ -421,10 +420,13 @@ def test_report_lists_graph_gap(tmp_path):
     assert "fig2.pdf" in text
 
 
-def test_report_contains_env_confidence(tmp_path):
+def test_report_shows_recorded_versions_not_a_score(tmp_path):
     graph = _empty_graph(tmp_path)
-    text = generate_delivery_report(graph, _r_env())
-    assert "95%" in text
+    env = _r_env()
+    text = generate_delivery_report(graph, env)
+    n = len(env.packages)
+    assert f"{env.recorded_versions}/{n} package versions recorded on disk" in text
+    assert "confidence" not in text.lower()
 
 
 def test_report_clean_result_shown(tmp_path):
@@ -439,7 +441,7 @@ def test_report_clean_result_shown(tmp_path):
 
 def test_report_env_note_shown(tmp_path):
     graph = _empty_graph(tmp_path)
-    env = EnvSpec(language="MATLAB", confidence=0.3, note="Requires MathWorks license")
+    env = EnvSpec(language="MATLAB", note="Requires MathWorks license")
     text = generate_delivery_report(graph, env)
     assert "Requires MathWorks license" in text
 

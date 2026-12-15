@@ -209,7 +209,7 @@ def main(terse: bool = False, scripted: bool = False, skip_docker: bool = False)
         step("CAPTURE", "infer language/packages/pin-method from lockfiles or static scan")
     print(f"  languages found: {', '.join(env_spec.languages)}")
     for spec in [env_spec, *env_spec.additional]:
-        print(f"    {spec.language:<8} confidence={spec.confidence:.2f}  pin={spec.pin_method.value}")
+        print(f"    {spec.language:<8} versions_on_disk={spec.recorded_versions}/{len(spec.packages)}  pin={spec.pin_method.value}")
 
     # SCAN
     scan = scan_scripts(working_copy)

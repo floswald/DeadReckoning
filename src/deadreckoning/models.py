@@ -187,7 +187,6 @@ class EnvSpec(BaseModel):
     pin_method: PinMethod = PinMethod.unknown
     snapshot_date: Optional[str] = None    # ISO date used for PPM/conda channel
     snapshot_url: Optional[str] = None     # resolved PPM URL
-    confidence: float = 0.0               # 0.0–1.0
     note: Optional[str] = None            # human-readable advice (e.g. MATLAB login)
     stata_image: Optional[str] = None     # pre-built private Stata base image tag
                                            # (e.g. "dataeditors/stata18_5-mp:2025-02-26")
@@ -199,6 +198,16 @@ class EnvSpec(BaseModel):
                                             # other languages found in the same project
                                             # (this spec is the primary one); each has
                                             # its own lockfile/snapshot evidence
+
+    @property
+    def recorded_versions(self) -> int:
+        """Number of packages with a version written in a file on disk
+        (lockfile, requirements.txt, pyproject.toml, ...). A count, not an
+        estimate. Zero means nothing on disk says which versions the author
+        used. Note: requirements/pyproject parsing currently stores the
+        number from a bound (`numpy>=1.2` -> "1.2") the same way as an exact
+        pin, so a nonzero count is not proof of exact pins."""
+        return sum(1 for p in self.packages if p.version)
 
     @property
     def languages(self) -> list[str]:

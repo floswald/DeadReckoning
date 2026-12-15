@@ -127,7 +127,7 @@ def main(terse: bool = False) -> None:
     env_spec = capture_env(working_copy)
     if not terse:
         step("CAPTURE", "infer language/packages/pin-method from lockfiles or static scan")
-    print(f"  language={env_spec.language}  confidence={env_spec.confidence:.2f}  "
+    print(f"  language={env_spec.language}  versions_on_disk={env_spec.recorded_versions}/{len(env_spec.packages)}  "
           f"packages={[p.name for p in env_spec.packages] or '(none pinned)'}")
 
     # SCAN

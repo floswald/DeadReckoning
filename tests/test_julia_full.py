@@ -83,7 +83,7 @@ def test_scan_scripts_includes_julia(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Capture — Manifest.toml (high confidence)
+# Capture — Manifest.toml (exact versions)
 # ---------------------------------------------------------------------------
 
 
@@ -101,9 +101,9 @@ def test_capture_julia_manifest_packages():
     assert "Plots" in names
 
 
-def test_capture_julia_manifest_high_confidence():
+def test_capture_julia_manifest_records_versions():
     spec = capture_env(FIXTURE)
-    assert spec.confidence >= 0.9
+    assert spec.recorded_versions > 0  # versions read from a lockfile
 
 
 def test_capture_julia_manifest_versions():
@@ -120,11 +120,11 @@ def test_capture_julia_manifest_takes_priority_over_project_toml(tmp_path):
     (tmp_path / "Project.toml").write_text("[deps]\nPlots = \"abc\"\n")
     spec = capture_env(tmp_path)
     assert spec.pin_method == PinMethod.manifest_toml
-    assert spec.confidence >= 0.9
+    assert spec.recorded_versions > 0  # versions read from a lockfile
 
 
 # ---------------------------------------------------------------------------
-# Capture — Project.toml only (medium confidence)
+# Capture — Project.toml only (packages listed, no versions)
 # ---------------------------------------------------------------------------
 
 
@@ -136,7 +136,7 @@ def test_capture_julia_project_toml(tmp_path):
     assert spec.language == "Julia"
     names = [p.name for p in spec.packages]
     assert "DataFrames" in names
-    assert spec.confidence < 0.9
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 # ---------------------------------------------------------------------------
@@ -151,10 +151,10 @@ def test_capture_julia_no_lockfile_language(tmp_path):
     assert spec.pin_method == PinMethod.inferred_from_date
 
 
-def test_capture_julia_no_lockfile_low_confidence(tmp_path):
+def test_capture_julia_no_lockfile_no_versions(tmp_path):
     (tmp_path / "run.jl").write_text("using Plots\n")
     spec = capture_env(tmp_path)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 # ---------------------------------------------------------------------------

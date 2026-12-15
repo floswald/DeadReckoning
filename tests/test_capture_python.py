@@ -150,10 +150,10 @@ def test_capture_python_no_env_file_has_date(tmp_path):
     assert re.match(r"\d{4}-\d{2}-\d{2}", spec.snapshot_date)
 
 
-def test_capture_python_no_env_file_low_confidence(tmp_path):
+def test_capture_python_no_env_file_no_versions(tmp_path):
     (tmp_path / "run.py").write_text("import pandas\n")
     spec = capture_env(tmp_path)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 # ---------------------------------------------------------------------------

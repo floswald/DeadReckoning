@@ -5,7 +5,7 @@ author responses, and apply them to the graph and env spec.
 Design rule (spec §3, §5):
   Ask only what the disk could not answer.
   Never ask for information already found.
-  Every question is grounded in a specific gap or low-confidence signal.
+  Every question is grounded in a specific gap or missing fact on disk.
 """
 
 from __future__ import annotations
@@ -41,9 +41,6 @@ _PATH_ANSWER_GAP_KIND_VALUES = (
     GapKind.input_missing_from_disk.value,
     GapKind.compiled_language_no_build_script.value,
 )
-
-# Env confidence below this threshold triggers a "when did you last run this?" question
-_LOW_CONFIDENCE_THRESHOLD = 0.5
 
 _QUESTIONS_FILE = "QUESTIONS.md"
 
@@ -96,7 +93,7 @@ def identify_questions(
          zero network dependency.
       2. External data locations not found on disk
       3. License availability for proprietary software (suppressed if intake answered)
-      4. Environment confidence / last-run date (suppressed if intake answered)
+      4. Last-run date when no package version is recorded on disk (suppressed if intake answered)
     """
     questions: list[AuthorQuestion] = []
     seen_exhibits: set[str] = set()
@@ -235,21 +232,22 @@ def identify_questions(
                 context=env_spec.note,
             ))
 
-    # 4. Low-confidence environment — suppressed if intake supplied last_run_date
-    if env_spec is not None and env_spec.confidence < _LOW_CONFIDENCE_THRESHOLD:
+    # 4. No package version recorded on disk — suppressed if intake supplied
+    #    last_run_date. The date lets CAPTURE pick a dated package snapshot.
+    if env_spec is not None and env_spec.recorded_versions == 0:
         if intake is None or not intake.last_run_date:
             questions.append(AuthorQuestion(
                 gap_kind="env_last_run_date",
                 exhibit=None,
                 question=(
-                    f"No lockfile was found for {env_spec.language}. "
+                    f"No package versions are recorded on disk for {env_spec.language}. "
                     "When did you last run this project successfully? "
                     "An approximate date (e.g. 'March 2023' or '2023-03') "
                     "helps reconstruct which package versions were installed."
                 ),
                 context=(
-                    f"Current best guess: {env_spec.snapshot_date or 'unknown'}. "
-                    f"Confidence: {env_spec.confidence:.0%}."
+                    f"Latest commit/file date found on disk: {env_spec.snapshot_date or 'none'} "
+                    "(when the files last changed, not when they last ran)."
                 ),
             ))
 

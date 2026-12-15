@@ -29,6 +29,7 @@ from deadreckoning.models import (
     Exhibit,
     Gap,
     GapKind,
+    PackageSpec,
     PinMethod,
 )
 
@@ -51,15 +52,16 @@ def _graph_with_gap(kind: GapKind, exhibit: str = "figures/fig1.pdf") -> Depende
     return DependencyGraph(project_root=_ROOT, exhibits=[ex], gaps=[gap])
 
 
-def _low_conf_env(language: str = "R") -> EnvSpec:
-    return EnvSpec(language=language, confidence=0.2, snapshot_date=None)
+def _no_versions_env(language: str = "R") -> EnvSpec:
+    return EnvSpec(language=language, snapshot_date=None)
 
 
-def _high_conf_env() -> EnvSpec:
+def _lockfile_env() -> EnvSpec:
     return EnvSpec(
-        language="R", confidence=0.95,
+        language="R",
         language_version="4.4.0",
         pin_method=PinMethod.lockfile,
+        packages=[PackageSpec(name="dplyr", version="1.1.4", pin_method=PinMethod.lockfile)],
         snapshot_date="2024-01-01",
     )
 
@@ -155,7 +157,7 @@ def test_apply_responses_records_missing_input_answer():
     graph = _graph_with_gap(GapKind.input_missing_from_disk, exhibit="data/ghost.csv")
     qs = identify_questions(graph)
     responses = [AuthorResponse(exhibit=q.exhibit, answer="Restricted — contact author.") for q in qs]
-    updated_graph, _ = apply_responses(graph, _high_conf_env(), qs, responses)
+    updated_graph, _ = apply_responses(graph, _lockfile_env(), qs, responses)
     gap = next(g for g in updated_graph.gaps if g.kind == GapKind.input_missing_from_disk)
     assert "Restricted" in (gap.note or "")
 
@@ -189,7 +191,7 @@ def test_apply_responses_sets_compile_command_on_env_spec():
     qs = identify_questions(graph)
     command = "gfortran code/sim.f90 -o code/sim && ./code/sim"
     responses = [AuthorResponse(exhibit=q.exhibit, answer=command) for q in qs]
-    _, updated_env = apply_responses(graph, _high_conf_env(), qs, responses)
+    _, updated_env = apply_responses(graph, _lockfile_env(), qs, responses)
     assert updated_env.compile_command == command
 
 
@@ -202,30 +204,30 @@ def test_no_duplicate_for_same_exhibit():
     assert len(exhibit_qs) == 1
 
 
-def test_question_for_low_conf_env():
-    qs = identify_questions(_empty_graph(), env_spec=_low_conf_env())
+def test_question_when_no_versions_recorded():
+    qs = identify_questions(_empty_graph(), env_spec=_no_versions_env())
     assert any(q.gap_kind == "env_last_run_date" for q in qs)
 
 
-def test_no_env_question_for_high_conf():
-    qs = identify_questions(_empty_graph(), env_spec=_high_conf_env())
+def test_no_env_question_when_lockfile_versions_recorded():
+    qs = identify_questions(_empty_graph(), env_spec=_lockfile_env())
     assert not any(q.gap_kind == "env_last_run_date" for q in qs)
 
 
 def test_stata_license_question():
-    env = EnvSpec(language="Stata", confidence=0.3)
+    env = EnvSpec(language="Stata")
     qs = identify_questions(_empty_graph(), env_spec=env)
     assert any(q.gap_kind == "proprietary_license" for q in qs)
 
 
 def test_matlab_license_question():
-    env = EnvSpec(language="MATLAB", confidence=0.25)
+    env = EnvSpec(language="MATLAB")
     qs = identify_questions(_empty_graph(), env_spec=env)
     assert any(q.gap_kind == "proprietary_license" for q in qs)
 
 
 def test_r_no_license_question():
-    qs = identify_questions(_empty_graph(), env_spec=_high_conf_env())
+    qs = identify_questions(_empty_graph(), env_spec=_lockfile_env())
     assert not any(q.gap_kind == "proprietary_license" for q in qs)
 
 
@@ -369,7 +371,7 @@ def test_blocking_answered():
 
 
 def test_apply_env_date_from_answer():
-    env = _low_conf_env()
+    env = _no_versions_env()
     graph = _empty_graph()
     qs = [AuthorQuestion(gap_kind="env_last_run_date", question="When?")]
     resps = [AuthorResponse(answer="March 2023")]
@@ -378,7 +380,7 @@ def test_apply_env_date_from_answer():
 
 
 def test_apply_does_not_overwrite_existing_date():
-    env = EnvSpec(language="R", confidence=0.2, snapshot_date="2022-06-01")
+    env = EnvSpec(language="R", snapshot_date="2022-06-01")
     graph = _empty_graph()
     qs = [AuthorQuestion(gap_kind="env_last_run_date", question="When?")]
     resps = [AuthorResponse(answer="March 2023")]
@@ -388,7 +390,7 @@ def test_apply_does_not_overwrite_existing_date():
 
 def test_apply_records_script_in_gap_note():
     graph = _graph_with_gap(GapKind.exhibit_no_source_script, "figures/fig1.pdf")
-    env = _high_conf_env()
+    env = _lockfile_env()
     qs = [AuthorQuestion(
         gap_kind=GapKind.exhibit_no_source_script.value,
         exhibit="figures/fig1.pdf",
@@ -401,7 +403,7 @@ def test_apply_records_script_in_gap_note():
 
 
 def test_apply_ignores_empty_answers():
-    env = _low_conf_env()
+    env = _no_versions_env()
     graph = _empty_graph()
     qs = [AuthorQuestion(gap_kind="env_last_run_date", question="When?")]
     resps = [AuthorResponse(answer="")]
@@ -416,7 +418,7 @@ def test_apply_ignores_empty_answers():
 
 def test_run_ask_no_questions_no_halt(tmp_path):
     graph = _empty_graph()
-    env = _high_conf_env()
+    env = _lockfile_env()
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
     assert needs_input is False
     assert qa.questions == []
@@ -424,7 +426,7 @@ def test_run_ask_no_questions_no_halt(tmp_path):
 
 def test_run_ask_blocking_gap_halts(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_no_source_script)
-    env = _high_conf_env()
+    env = _lockfile_env()
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
     assert needs_input is True
     assert (tmp_path / "QUESTIONS.md").exists()
@@ -432,14 +434,14 @@ def test_run_ask_blocking_gap_halts(tmp_path):
 
 def test_run_ask_writes_questions_file(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_no_source_script)
-    env = _high_conf_env()
+    env = _lockfile_env()
     run_ask_step(tmp_path, graph, env)
     assert (tmp_path / "QUESTIONS.md").exists()
 
 
 def test_run_ask_second_run_reads_responses(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_no_source_script, "figures/fig1.pdf")
-    env = _high_conf_env()
+    env = _lockfile_env()
     # First run — writes file
     run_ask_step(tmp_path, graph, env)
     # Author fills in answer
@@ -454,7 +456,7 @@ def test_run_ask_second_run_reads_responses(tmp_path):
 
 def test_run_ask_unanswered_blocking_still_halts(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_no_source_script)
-    env = _high_conf_env()
+    env = _lockfile_env()
     run_ask_step(tmp_path, graph, env)
     # Second run without filling in answer
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
@@ -463,8 +465,8 @@ def test_run_ask_unanswered_blocking_still_halts(tmp_path):
 
 def test_run_ask_low_conf_env_question_nonblocking(tmp_path):
     graph = _empty_graph()
-    env = _low_conf_env()
-    # Low-confidence env triggers question but should NOT block (non-blocking kind)
+    env = _no_versions_env()
+    # Env with no recorded versions triggers question but should NOT block (non-blocking kind)
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
     assert needs_input is False  # env_last_run_date is advisory, not blocking
     assert (tmp_path / "QUESTIONS.md").exists()
@@ -472,7 +474,7 @@ def test_run_ask_low_conf_env_question_nonblocking(tmp_path):
 
 def test_run_ask_env_date_applied_on_second_run(tmp_path):
     graph = _empty_graph()
-    env = _low_conf_env()
+    env = _no_versions_env()
     run_ask_step(tmp_path, graph, env)
     text = (tmp_path / "QUESTIONS.md").read_text()
     text = text.replace("> Answer: ", "> Answer: March 2023")
@@ -495,14 +497,14 @@ def test_question_for_copied_but_no_source():
 
 def test_copied_but_no_source_is_blocking(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_copied_but_no_source_script)
-    env = _high_conf_env()
+    env = _lockfile_env()
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
     assert needs_input is True
 
 
 def test_copied_but_no_source_answer_unblocks(tmp_path):
     graph = _graph_with_gap(GapKind.exhibit_copied_but_no_source_script, "figures/fig1.pdf")
-    env = _high_conf_env()
+    env = _lockfile_env()
     run_ask_step(tmp_path, graph, env)
     text = (tmp_path / "QUESTIONS.md").read_text()
     text = text.replace("> Answer: ", "> Answer: code/plotter.jl line 42")
@@ -576,7 +578,23 @@ def test_run_ask_step_default_dispatcher_is_noop_without_api_key(tmp_path, monke
     environment every other test in this file already runs under."""
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     graph = _graph_with_gap(GapKind.exhibit_no_source_script)
-    env = _high_conf_env()
+    env = _lockfile_env()
     qa, needs_input, _, _ = run_ask_step(tmp_path, graph, env)
     assert needs_input is True
     assert qa.questions[0].context is None
+
+
+def test_env_question_never_shows_a_percentage():
+    env = EnvSpec(language="Stata", snapshot_date="2023-05-02")
+    q = next(q for q in identify_questions(_empty_graph(), env_spec=env)
+             if q.gap_kind == "env_last_run_date")
+    assert "%" not in q.question + (q.context or "")
+    assert "No package versions are recorded on disk for Stata" in q.question
+
+
+def test_env_question_asked_for_unpinned_requirements():
+    """requirements.txt listing names only records no versions → ask."""
+    env = EnvSpec(language="Python", pin_method=PinMethod.pip_freeze,
+                  packages=[PackageSpec(name="numpy", pin_method=PinMethod.pip_freeze)])
+    assert any(q.gap_kind == "env_last_run_date"
+               for q in identify_questions(_empty_graph(), env_spec=env))

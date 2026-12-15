@@ -41,9 +41,9 @@ def test_capture_r_no_lockfile_has_snapshot_url():
     assert "packagemanager.posit.co/cran/" in spec.snapshot_url
 
 
-def test_capture_r_no_lockfile_lower_confidence():
+def test_capture_r_no_lockfile_no_versions():
     spec = capture_env(FIXTURE_NO_LOCKFILE)
-    assert spec.confidence < 0.9  # inferred, not pinned
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 def test_infer_date_from_rhistory(tmp_path):
@@ -77,3 +77,16 @@ def test_r_inferred_builds_ppm_url(tmp_path):
     spec = _r_inferred_from_date(tmp_path, r_files)
     assert spec.snapshot_url == "https://packagemanager.posit.co/cran/2023-11-01"
     assert spec.pin_method == PinMethod.inferred_from_date
+
+
+def test_envspec_has_no_confidence_field():
+    from deadreckoning.models import EnvSpec
+    assert "confidence" not in EnvSpec.model_fields
+
+
+def test_recorded_versions_counts_packages_with_a_version():
+    from deadreckoning.models import EnvSpec, PackageSpec
+    env = EnvSpec(language="R", packages=[
+        PackageSpec(name="a", version="1.0"), PackageSpec(name="b"), PackageSpec(name="c", version="2"),
+    ])
+    assert env.recorded_versions == 2

@@ -22,12 +22,12 @@ def capture_env(project_root: Path) -> EnvSpec:
     keys off — and every other language found hangs off `.additional`.
 
     Priority order (first language to match is primary):
-      renv.lock          → R (high confidence)
+      renv.lock          → R (exact versions)
       Manifest/Project   → Julia
       environment.yml    → Python conda
       requirements.txt   → Python pip_freeze
       pyproject.toml     → Python pyproject
-      *.do files exist   → Stata (low confidence — no lockfile standard)
+      *.do files exist   → Stata (no lockfile standard: no versions)
       DESCRIPTION        → R package
       *.R files, no lock → R inferred from date
       *.jl files         → Julia inferred from date
@@ -37,7 +37,7 @@ def capture_env(project_root: Path) -> EnvSpec:
     """
     found = capture_all_envs(project_root)
     if not found:
-        return EnvSpec(language="unknown", confidence=0.0)
+        return EnvSpec(language="unknown")
     primary = found[0]
     primary.additional = found[1:]
     return primary
@@ -125,7 +125,6 @@ def _from_renv_lock(lockfile: Path) -> EnvSpec:
         pin_method=PinMethod.lockfile,
         snapshot_date=snapshot_date,
         snapshot_url=snapshot_url,
-        confidence=0.95,
     )
 
 
@@ -149,7 +148,6 @@ def _from_requirements_txt(requirements: Path) -> EnvSpec:
         language="Python",
         packages=packages,
         pin_method=PinMethod.pip_freeze,
-        confidence=0.8,
     )
 
 
@@ -209,7 +207,6 @@ def _from_environment_yml(env_yml: Path) -> EnvSpec:
         language="Python",
         packages=packages,
         pin_method=PinMethod.conda_export,
-        confidence=0.85,
     )
 
 
@@ -253,7 +250,6 @@ def _from_pyproject_toml(pyproject: Path) -> EnvSpec:
         language="Python",
         packages=packages,
         pin_method=PinMethod.pyproject,
-        confidence=0.85,
     )
 
 
@@ -304,7 +300,7 @@ def _nested_setkey(d: dict, table: list[str], key: str, val) -> None:
 
 
 def _from_manifest_toml(manifest: Path) -> EnvSpec:
-    """Parse Julia Manifest.toml (lockfile — high confidence)."""
+    """Parse Julia Manifest.toml (lockfile — exact versions)."""
     text = manifest.read_text(errors="replace")
     try:
         import tomllib  # type: ignore[import]
@@ -365,7 +361,6 @@ def _from_manifest_toml(manifest: Path) -> EnvSpec:
         language_version=julia_version,
         packages=packages,
         pin_method=PinMethod.manifest_toml,
-        confidence=0.95,
     )
 
 
@@ -391,7 +386,6 @@ def _from_project_toml(project_toml: Path) -> EnvSpec:
         language="Julia",
         packages=packages,
         pin_method=PinMethod.manifest_toml,
-        confidence=0.7,  # Project.toml has deps but no exact versions
     )
 
 
@@ -405,7 +399,6 @@ def _julia_inferred_from_date(project_root: Path, jl_files: list[Path]) -> EnvSp
         language="Julia",
         pin_method=PinMethod.inferred_from_date,
         snapshot_date=snapshot_date,
-        confidence=0.3,
     )
 
 
@@ -430,7 +423,6 @@ def _matlab_inferred_from_date(project_root: Path, m_files: list[Path]) -> EnvSp
         language="MATLAB",
         pin_method=PinMethod.inferred_from_date,
         snapshot_date=snapshot_date,
-        confidence=0.25,  # lowest: no lockfile, no standard package manager
         note=_MATLAB_DOCKER_ADVICE,
     )
 
@@ -445,7 +437,6 @@ def _python_inferred_from_date(project_root: Path, py_files: list[Path]) -> EnvS
         language="Python",
         pin_method=PinMethod.inferred_from_date,
         snapshot_date=snapshot_date,
-        confidence=0.3,
     )
 
 
@@ -526,7 +517,6 @@ def _r_inferred_from_date(project_root: Path, r_files: list[Path]) -> EnvSpec:
         pin_method=PinMethod.inferred_from_date,
         snapshot_date=snapshot_date,
         snapshot_url=snapshot_url,
-        confidence=0.4,
     )
 
 
@@ -579,5 +569,4 @@ def _from_description(
         pin_method=PinMethod.inferred_from_date,
         snapshot_date=snapshot_date,
         snapshot_url=snapshot_url,
-        confidence=0.55,
     )

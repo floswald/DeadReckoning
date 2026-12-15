@@ -74,9 +74,9 @@ def test_capture_stata_fixture_packages():
     assert "ftools" in names
 
 
-def test_capture_stata_low_confidence():
+def test_capture_stata_no_versions():
     spec = capture_env(FIXTURE)
-    assert spec.confidence < 0.5
+    assert spec.recorded_versions == 0  # nothing on disk records versions
 
 
 # ---------------------------------------------------------------------------

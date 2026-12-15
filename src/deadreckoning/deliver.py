@@ -439,10 +439,10 @@ def generate_delivery_report(
     gap_str = f"⚠ {n_gaps} gap(s)" if n_gaps else "✓ no gaps"
     lines.append(row("Graph", f"{n_exhibits} exhibit(s), {gap_str}"))
 
-    conf_pct = f"{env_spec.confidence:.0%}"
     lang_str = f"{env_spec.language} {env_spec.language_version or '(version unknown)'}"
     pin = env_spec.pin_method.value if env_spec.pin_method else "unknown"
-    lines.append(row("Env", f"{lang_str}, {pin}, confidence {conf_pct}"))
+    versions = f"{env_spec.recorded_versions}/{len(env_spec.packages)} package versions recorded on disk"
+    lines.append(row("Env", f"{lang_str}, {pin}, {versions}"))
 
     if resolve is not None:
         rw = getattr(resolve, "rewrite_count", 0)

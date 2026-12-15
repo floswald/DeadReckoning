@@ -30,10 +30,9 @@ def _make_graph(gaps=None, project_root=None) -> DependencyGraph:
     )
 
 
-def _make_env(language="R", confidence=0.3, snapshot_date=None) -> EnvSpec:
+def _make_env(language="R", snapshot_date=None) -> EnvSpec:
     return EnvSpec(
         language=language,
-        confidence=confidence,
         snapshot_date=snapshot_date,
         pin_method=PinMethod.unknown,
     )
@@ -241,40 +240,40 @@ class TestParsePathList:
 class TestSuppressionViaIntake:
     def test_last_run_date_suppresses_env_question(self):
         intake = _make_intake(last_run_date="March 2023")
-        env = _make_env(confidence=0.1)   # low confidence → would normally ask
+        env = _make_env()   # no recorded versions → would normally ask
         qs = identify_questions(_make_graph(), env, intake=intake)
         kinds = [q.gap_kind for q in qs]
         assert "env_last_run_date" not in kinds
 
     def test_no_intake_still_asks_env_question(self):
-        env = _make_env(confidence=0.1)
+        env = _make_env()
         qs = identify_questions(_make_graph(), env, intake=None)
         kinds = [q.gap_kind for q in qs]
         assert "env_last_run_date" in kinds
 
     def test_stata_license_suppressed_when_intake_answered(self):
         intake = _make_intake(has_stata_license=True)
-        env = _make_env(language="Stata", confidence=0.9)
+        env = _make_env(language="Stata")
         qs = identify_questions(_make_graph(), env, intake=intake)
         kinds = [q.gap_kind for q in qs]
         assert "proprietary_license" not in kinds
 
     def test_stata_license_asked_when_intake_not_answered(self):
         intake = _make_intake(has_stata_license=None)
-        env = _make_env(language="Stata", confidence=0.9)
+        env = _make_env(language="Stata")
         qs = identify_questions(_make_graph(), env, intake=intake)
         kinds = [q.gap_kind for q in qs]
         assert "proprietary_license" in kinds
 
     def test_matlab_license_suppressed_when_intake_answered(self):
         intake = _make_intake(has_matlab_license=False)
-        env = _make_env(language="MATLAB", confidence=0.9)
+        env = _make_env(language="MATLAB")
         qs = identify_questions(_make_graph(), env, intake=intake)
         kinds = [q.gap_kind for q in qs]
         assert "proprietary_license" not in kinds
 
     def test_no_intake_asks_matlab_license(self):
-        env = _make_env(language="MATLAB", confidence=0.9)
+        env = _make_env(language="MATLAB")
         qs = identify_questions(_make_graph(), env, intake=None)
         kinds = [q.gap_kind for q in qs]
         assert "proprietary_license" in kinds
@@ -389,7 +388,7 @@ class TestIntakeAppliedInAskStep:
         from deadreckoning.ask import run_ask_step
 
         intake = _make_intake(last_run_date="March 2023")
-        env = _make_env(confidence=0.1, snapshot_date=None)
+        env = _make_env(snapshot_date=None)
         graph = _make_graph(project_root=str(tmp_path))
 
         _qa, _needs, _g, updated_env = run_ask_step(
@@ -401,7 +400,7 @@ class TestIntakeAppliedInAskStep:
         from deadreckoning.ask import run_ask_step
 
         intake = _make_intake(last_run_date="March 2023")
-        env = _make_env(confidence=0.1, snapshot_date="2021-01-01")
+        env = _make_env(snapshot_date="2021-01-01")
         graph = _make_graph(project_root=str(tmp_path))
 
         _qa, _needs, _g, updated_env = run_ask_step(

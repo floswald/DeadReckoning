@@ -62,14 +62,14 @@ def test_capture_packages():
 def test_capture_pin_method():
     spec = capture_env(FIXTURE)
     assert spec.pin_method == PinMethod.lockfile
-    assert spec.confidence >= 0.9
+    assert spec.recorded_versions > 0  # versions read from a lockfile
 
 
 def test_capture_no_lockfile(tmp_path):
     (tmp_path / "paper.tex").write_text("")
     spec = capture_env(tmp_path)
     assert spec.language == "unknown"
-    assert spec.confidence == 0.0
+    assert spec.recorded_versions == 0
 
 
 # ---------------------------------------------------------------------------
