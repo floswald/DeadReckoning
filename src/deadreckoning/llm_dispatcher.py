@@ -187,9 +187,15 @@ class LLMDispatcher:
         if self._stall_count >= self._max_stalls:
             return None
 
+        # A wrong-path gap on a runtime-built write (file.path(outdir, ...),
+        # "$figs/...", f"{OUT}/...") is likely not wrong at all; the
+        # deterministic FIX already declined it. Keep it away from the LLM
+        # so it isn't "fixed" by another route.
+        from .fix_loop import is_runtime_built_write
         actionable = [
             g for g in gaps
             if g.kind not in (GapKind.inline_table, GapKind.inline_statistic)
+            and not is_runtime_built_write(g, context.graph)
         ]
         # A failing run's stderr (e.g. a missing-input-file error) is itself
         # actionable even when no static Gap was detected for it — the graph

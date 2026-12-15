@@ -78,14 +78,176 @@ def _script_abs(working_copy: Path, script: Path) -> Path:
     return working_copy / script
 
 
+# Calls whose path argument is the output file itself. A quoted literal is
+# only rewritten when it is a whole argument of one of these — an allowlist,
+# so an unknown construct fails closed (gap left open) rather than open
+# (working code rewritten). Matched against the full call name and its last
+# dotted / `::` segment (`plt.savefig` -> `savefig`, `readr::write_csv`).
+_WRITER_CALLS = frozenset({
+    # R
+    "ggsave", "pdf", "png", "svg", "jpeg", "tiff", "bmp", "cairo_pdf",
+    "postscript", "write.csv", "write_csv", "write.table", "write_tsv",
+    "write_delim", "saveRDS", "save", "sink", "writeLines", "write_lines",
+    "stargazer", "kable", "modelsummary", "texreg", "screenreg", "htmlreg",
+    # Python
+    "savefig", "to_csv", "to_parquet", "to_latex", "to_excel", "open",
+    # Julia
+    "CSV.write",
+    # MATLAB
+    "saveas", "exportgraphics", "print", "writetable", "writematrix", "writecell",
+})
+
+# Characters that mean the literal is a template or holds an interpolated
+# piece: Stata `$global` / `` `local' ``, Julia `$x`, glue/format `{x}`,
+# sprintf / Python `%s`.
+_TEMPLATE_CHARS_RE = re.compile(r"[$`{}%]")
+
+# Stata writes are commands, not calls: the path follows the command word.
+_STATA_WRITE_PREFIX_RE = re.compile(
+    r"(?:graph\s+export|\busing|\bsave)\s*$", re.IGNORECASE
+)
+
+
+def _enclosing_call_name(text: str, pos: int) -> Optional[str]:
+    """Name of the innermost call whose parentheses enclose `pos`, or None.
+    Skips over quoted strings while scanning back so parens inside string
+    literals don't count."""
+    depth = 0
+    i = pos - 1
+    quote: Optional[str] = None
+    while i >= 0:
+        c = text[i]
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c == ")":
+            depth += 1
+        elif c == "(":
+            if depth == 0:
+                m = re.search(r"([A-Za-z_][\w.:]*)\s*$", text[:i])
+                return m.group(1) if m else None
+            depth -= 1
+        i -= 1
+    return None
+
+
+def _is_writer_call(name: Optional[str]) -> bool:
+    if not name:
+        return False
+    name = name.split("::")[-1]
+    return name in _WRITER_CALLS or name.split(".")[-1] in _WRITER_CALLS
+
+
+# Calls that assemble a path from pieces. A literal inside one is a fragment,
+# never the full path. Used by the looser `require_writer=False` mode.
+_PATH_BUILDER_CALLS = frozenset({
+    "file.path", "here", "paste", "paste0", "sprintf", "glue", "str_glue",
+    "format", "join", "Path", "PurePath", "joinpath", "fullfile", "string",
+    "normpath", "abspath", "expanduser", "strcat", "fmt",
+})
+
+
+def _is_builder_call(name: Optional[str]) -> bool:
+    if not name:
+        return False
+    name = name.split("::")[-1]
+    return name in _PATH_BUILDER_CALLS or name.split(".")[-1] in _PATH_BUILDER_CALLS
+
+
+def is_safe_literal_rewrite(
+    text: str, old: str, stata: bool = False, require_writer: bool = True,
+) -> bool:
+    """True only if replacing every quoted `old` in `text` swaps a complete,
+    literal path — not a fragment of a path assembled at runtime.
+
+    Refuses (fail closed) when the literal is a template ($, `, {}, %), has a
+    string prefix (f"", r"", raw""), is joined to anything by an operator or
+    juxtaposition (`OUT + "x"`, `OUT * "x"`, `[d 'x']`, `"%s" % d`), or sits
+    inside a path builder (file.path, joinpath, fullfile, os.path.join,
+    sprintf, paste0, Path, ...).
+
+    `require_writer=True` (output paths, `fix_write_path`): stricter
+    allowlist — every occurrence must be a whole argument of a known writer
+    call (or, for Stata, follow `graph export` / `using` / `save`).
+    `require_writer=False` (`rewrite_path`, which also targets reads and
+    plain assignments like `root <- "/Users/..."`): only the template /
+    prefix / operator / builder refusals apply."""
+    if _TEMPLATE_CHARS_RE.search(old):
+        return False
+    pattern = re.compile(r'(["\'])' + re.escape(old) + r"\1")
+    writer_hit = False
+    found = False
+    for m in pattern.finditer(text):
+        found = True
+        if m.start() > 0 and (text[m.start() - 1].isalnum() or text[m.start() - 1] == "_"):
+            return False  # string prefix: f"...", r"...", raw"..."
+        pre = text[: m.start()].rstrip()
+        post = text[m.end():].lstrip()
+        if not require_writer:
+            if _is_builder_call(_enclosing_call_name(text, m.start())):
+                return False
+            if (pre and pre[-1] in "+*/%") or (post and post[0] in "+*/%"):
+                return False
+            if not stata and pre and (pre[-1].isalnum() or pre[-1] in "_])'\""):
+                return False  # juxtaposition: MATLAB [d 'x'], Julia d"x"
+            continue
+        if stata:
+            rest = text[m.end():].lstrip(" \t")
+            if _STATA_WRITE_PREFIX_RE.search(pre) and (not rest or rest[0] in ",\r\n"):
+                writer_hit = True
+                continue
+            return False
+        if not pre or pre[-1] not in "(,=" or pre.endswith(("==", "!=", "<=", ">=")):
+            return False
+        if not post or post[0] not in ",)":
+            return False
+        if _is_writer_call(_enclosing_call_name(text, m.start())):
+            writer_hit = True
+        else:
+            return False
+    return writer_hit if require_writer else found
+
+
+def is_runtime_built_write(gap: Gap, graph: DependencyGraph) -> bool:
+    """True for a `script_writes_wrong_path` gap whose captured write path is
+    not a plain literal write argument — i.e. the script may well already
+    write the right file via a path built at runtime. Such a gap is for the
+    author to check, not for any dispatcher (deterministic or LLM) to fix."""
+    if gap.kind != GapKind.script_writes_wrong_path or gap.exhibit is None:
+        return False
+    rec = next((e for e in graph.exhibits if e.tex_path == gap.exhibit and e.source), None)
+    if rec is None:
+        return False
+    script = rec.source.script
+    if not script.is_absolute():
+        script = graph.project_root / script
+    try:
+        text = script.read_text(errors="replace")
+    except OSError:
+        return False
+    return not is_safe_literal_rewrite(
+        text, str(rec.source.written_path), stata=script.suffix.lower() == ".do",
+    )
+
+
 def fix_write_path(working_copy: Path, action: FixAction) -> bool:
-    """Correct output path in a script write call."""
+    """Correct output path in a script write call.
+
+    Refuses — returns False, file untouched — unless the old path is a
+    complete literal argument of a known write call (see
+    `is_safe_literal_rewrite`). A path built at runtime
+    (`file.path(outdir, "fig.pdf")`, `"$figs/fig.pdf"`, `f"{OUT}/fig.pdf"`)
+    may already be correct; a literal replace inside it would break it."""
     if not action.script or not action.old_path or not action.new_path:
         return False
     path = _script_abs(working_copy, action.script)
     if not path.exists():
         return False
     text = path.read_text(errors="replace")
+    if not is_safe_literal_rewrite(text, action.old_path, stata=path.suffix.lower() == ".do"):
+        return False
     new_text, count = _rewrite_quoted(text, action.old_path, action.new_path)
     if not count:
         return False
@@ -109,13 +271,19 @@ def install_package(env_spec: Optional[EnvSpec], action: FixAction) -> bool:
 
 
 def rewrite_path(working_copy: Path, action: FixAction) -> bool:
-    """Rewrite one quoted path string in a script."""
+    """Rewrite one quoted path string in a script. Refuses when the string
+    is a fragment of a runtime-built path (see `is_safe_literal_rewrite`,
+    `require_writer=False`)."""
     if not action.script or not action.old_path or not action.new_path:
         return False
     path = _script_abs(working_copy, action.script)
     if not path.exists():
         return False
     text = path.read_text(errors="replace")
+    if not is_safe_literal_rewrite(
+        text, action.old_path, stata=path.suffix.lower() == ".do", require_writer=False,
+    ):
+        return False
     new_text, count = _rewrite_quoted(text, action.old_path, action.new_path)
     if not count:
         return False
@@ -214,6 +382,9 @@ class FixLoopResult(BaseModel):
     final_gaps: list[Gap] = Field(default_factory=list)
     error: Optional[str] = None
     llm_reasoning: list[str] = Field(default_factory=list)
+    # Proposed fixes that could not be applied safely (e.g. a path built at
+    # runtime); their gaps stay open for the author.
+    skipped_fixes: list[FixAction] = Field(default_factory=list)
     stopped_by_author: bool = False
     rejected_action: Optional[FixAction] = None
 
@@ -233,6 +404,14 @@ def run_fix_loop(
     """
     Run FIX convergence loop. Returns (result, updated_graph).
     Mutates working_copy scripts only.
+
+    `max_iterations` caps *applied* fixes. A fix that cannot be applied is
+    recorded in `skipped_fixes` and the loop moves on to the next gap —
+    one unfixable gap must not hide the fixable ones after it. Skips are
+    capped separately (initial gap count + `max_iterations`; the default
+    dispatcher proposes each gap at most once, so it never reaches this)
+    so a custom dispatcher that keeps re-proposing an unappliable fix
+    cannot spin forever.
     """
     from .graph import build_graph
 
@@ -241,8 +420,10 @@ def run_fix_loop(
 
     result = FixLoopResult()
     current_graph = graph
+    iteration = 0
+    max_skips = len(graph.gaps) + max_iterations
 
-    for iteration in range(max_iterations):
+    while True:
         result.iterations = iteration + 1
         context = FixContext(
             working_copy=working_copy,
@@ -256,17 +437,19 @@ def run_fix_loop(
         if action is None:
             result.converged = True
             break
+        if len(result.fixes_applied) >= max_iterations:
+            result.error = f"Did not converge after {max_iterations} applied fixes"
+            break
+        if len(result.skipped_fixes) >= max_skips:
+            result.error = f"Gave up after {max_skips} fixes could not be applied"
+            break
 
-        applied = apply_fix(working_copy, action, env_spec)
-        if applied:
+        if apply_fix(working_copy, action, env_spec):
             result.fixes_applied.append(action)
             current_graph = build_graph(working_copy)
         else:
-            # Can't apply — don't loop forever
-            result.converged = True
-            break
-    else:
-        result.error = f"Did not converge after {max_iterations} iterations"
+            result.skipped_fixes.append(action)
+        iteration += 1
 
     result.final_gaps = list(current_graph.gaps)
     return result, current_graph
@@ -348,7 +531,11 @@ def run_llm_fix_loop(
 
         applied = apply_fix(working_copy, action, env_spec)
         if not applied:
-            result.converged = True
+            # Stop (the LLM dispatcher is unbounded and non-deterministic, so
+            # no `continue` here) — but don't report an approved fix that
+            # changed nothing as success.
+            result.skipped_fixes.append(action)
+            result.error = "Approved fix could not be applied (unsafe or no match); stopped"
             break
 
         result.fixes_applied.append(action)
@@ -402,6 +589,18 @@ def append_fix_report(working_copy: Path, fix_result: FixLoopResult) -> None:
 
     if fix_result.error:
         lines.append(f"\n**Warning:** {fix_result.error}")
+
+    if fix_result.skipped_fixes:
+        lines.append(
+            f"\nNot applied ({len(fix_result.skipped_fixes)}) — the path is not a "
+            "plain literal write argument (e.g. built at runtime from a variable "
+            "or macro), so it was left for you to check:"
+        )
+        for fa in fix_result.skipped_fixes:
+            lines.append(
+                f"- `{fa.kind}` in `{fa.script or '—'}`: "
+                f"`{fa.old_path or '—'}` → `{fa.new_path or '—'}`"
+            )
 
     if fix_result.stopped_by_author:
         ra = fix_result.rejected_action

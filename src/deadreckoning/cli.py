@@ -347,7 +347,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     def _row_fix() -> None:
         _row("FIX", result.fix_loop is not None and result.fix_loop.converged,
-             f"{len(result.fix_loop.fixes_applied)} fix(es)" if result.fix_loop else "skipped")
+             (f"{len(result.fix_loop.fixes_applied)} fix(es)"
+              + (f", {len(result.fix_loop.skipped_fixes)} not applied (see AGENT_REPORT.md)"
+                 if result.fix_loop.skipped_fixes else ""))
+             if result.fix_loop else "skipped")
 
     def _row_llm_fix() -> None:
         if result.llm_fix_loop is not None:

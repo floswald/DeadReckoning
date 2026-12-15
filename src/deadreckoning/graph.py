@@ -567,8 +567,15 @@ def _resolve_path_calls(text: str) -> str:
     Handles R's here::here() idiom (very common; used by here package).
     """
     def _join(m: re.Match) -> str:
-        args = re.findall(r'["\']([^"\']+)["\']', m.group(1))
-        return f'"{"/".join(args)}"' if args else m.group(0)
+        # Only collapse when every argument is a string literal. With a
+        # variable argument (`file.path(outdir, "fig.pdf")`) the joined path
+        # is unknown statically; dropping the variable would fabricate a
+        # written path ("fig.pdf") that downstream matching then trusts.
+        parts = [a.strip() for a in m.group(1).split(",")]
+        if not parts or not all(re.fullmatch(r'(["\'])[^"\']*\1', a) for a in parts):
+            return m.group(0)
+        args = [a[1:-1] for a in parts]
+        return f'"{"/".join(args)}"'
 
     text = _HERE_RE.sub(_join, text)
     text = _FILE_PATH_RE.sub(_join, text)

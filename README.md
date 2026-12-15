@@ -158,6 +158,16 @@ Some questions (an exhibit GRAPH could not trace) can carry a short, clearly lab
 
 Exactly **one** fix kind exists here: `script_writes_wrong_path` → `fix_write_path`, a literal quoted-string replace of the script's wrong output path with the one `.tex` actually expects — the same mechanism class as RESOLVE's rewrites, just targeting GRAPH's tier-2 gap instead of an external path. Two other `FixAction` kinds (`rewrite_path`, `add_missing_script_output`) exist in the schema but are only ever produced by the LLM dispatcher below, never by this deterministic one.
 
+**Paths built at runtime are never rewritten.** GRAPH's regexes see only the literal piece of a write call. So `ggsave(file.path(outdir, "fig1.pdf"))`, `graph export "$figs/fig1.pdf"`, `savefig(f"{OUT}/fig1.pdf")` or `savefig(p, OUT * "/fig1.pdf")` can all look like "writes `fig1.pdf` to the wrong folder", even when the script is already correct. Before replacing, `fix_write_path` checks (`is_safe_literal_rewrite`) that every quoted occurrence of the old path is a complete argument of a known write call (`ggsave`, `savefig`, `saveas`, `write_csv`, …; for Stata, directly after `graph export` / `using` / `save`). It refuses when the literal:
+- contains `$`, a backtick, `{}` or `%`;
+- has a string prefix (`f""`, `r""`, `raw""`);
+- is joined to anything by an operator;
+- sits inside a path builder (`file.path`, `here`, `paste0`, `sprintf`, `os.path.join`, `Path`, `joinpath`, `fullfile`, …) or an unknown custom wrapper.
+
+The check is an allowlist, so anything it doesn't recognise is refused. A refused fix leaves the script untouched and the `script_writes_wrong_path` gap open (it doesn't block the run), and `AGENT_REPORT.md` lists it under "Not applied". The loop then moves on to the next gap. `max_iterations` (10) counts applied fixes only.
+
+LLM-FIX is guarded too. Wrong-path gaps on runtime-built writes are left out of what the LLM sees. Its `rewrite_path` action refuses a string that is a fragment of a built path (template characters, string prefix, operator, or inside a path builder), but still rewrites plain reads and assignments. An approved fix that can't be applied stops the loop as *not* converged rather than reporting success.
+
 - **Blocking:** no — this step is the fix, not a gate.
 - **Example:** script writes `output/table1.tex`; `.tex` expects `output/Table1.tex` → one `fix_write_path` action, string-replaced in the script, no author input and no LLM call needed.
 
